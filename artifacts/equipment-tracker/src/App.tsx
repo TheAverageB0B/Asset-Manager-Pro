@@ -1,6 +1,7 @@
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
+import { InstallBanner } from "@/components/InstallBanner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import Layout from "@/components/layout";
@@ -98,6 +99,7 @@ function App() {
           </AuthProvider>
         </WouterRouter>
         <Toaster />
+        <InstallBanner />
       </TooltipProvider>
     </QueryClientProvider>
   );
