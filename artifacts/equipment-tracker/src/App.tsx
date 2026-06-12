@@ -2,25 +2,87 @@ import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AuthProvider, useAuth } from "@/context/AuthContext";
+import Layout from "@/components/layout";
+import LoginPage from "@/pages/login";
+import RegisterPage from "@/pages/register";
+import DashboardPage from "@/pages/dashboard";
+import EquipmentListPage from "@/pages/equipment-list";
+import EquipmentDetailPage from "@/pages/equipment-detail";
+import EquipmentScanPage from "@/pages/equipment-scan";
+import CheckoutsPage from "@/pages/checkouts";
+import TeamsListPage from "@/pages/teams-list";
+import TeamDetailPage from "@/pages/team-detail";
+import UsersPage from "@/pages/users";
+import SettingsPage from "@/pages/settings";
 import NotFound from "@/pages/not-found";
+import { useEffect } from "react";
+import { useLocation } from "wouter";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (failureCount, error: unknown) => {
+        const status = (error as { status?: number })?.status;
+        if (status === 401 || status === 403 || status === 404) return false;
+        return failureCount < 2;
+      },
+      staleTime: 30_000,
+    },
+  },
+});
 
-function Home() {
-  return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gray-50">
-      <div className="text-center">
-        <h1 className="text-2xl font-bold text-gray-900">Replit Agent is building...</h1>
-        <p className="mt-2 text-sm text-gray-600">Your app will appear here once it's ready.</p>
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, isLoading } = useAuth();
+  const [, setLocation] = useLocation();
+
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      setLocation("/login");
+    }
+  }, [isAuthenticated, isLoading, setLocation]);
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
       </div>
-    </div>
+    );
+  }
+  if (!isAuthenticated) return null;
+  return <Layout>{children}</Layout>;
+}
+
+function EquipmentDetailRoute({ params }: { params: { id: string } }) {
+  return (
+    <ProtectedRoute>
+      <EquipmentDetailPage id={Number(params.id)} />
+    </ProtectedRoute>
+  );
+}
+
+function TeamDetailRoute({ params }: { params: { id: string } }) {
+  return (
+    <ProtectedRoute>
+      <TeamDetailPage id={Number(params.id)} />
+    </ProtectedRoute>
   );
 }
 
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={Home} />
+      <Route path="/login" component={LoginPage} />
+      <Route path="/register" component={RegisterPage} />
+      <Route path="/equipment/:id/scan" component={({ params }) => <EquipmentScanPage id={Number(params.id)} />} />
+      <Route path="/" component={() => <ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+      <Route path="/equipment" component={() => <ProtectedRoute><EquipmentListPage /></ProtectedRoute>} />
+      <Route path="/equipment/:id" component={EquipmentDetailRoute} />
+      <Route path="/checkouts" component={() => <ProtectedRoute><CheckoutsPage /></ProtectedRoute>} />
+      <Route path="/teams" component={() => <ProtectedRoute><TeamsListPage /></ProtectedRoute>} />
+      <Route path="/teams/:id" component={TeamDetailRoute} />
+      <Route path="/users" component={() => <ProtectedRoute><UsersPage /></ProtectedRoute>} />
+      <Route path="/settings" component={() => <ProtectedRoute><SettingsPage /></ProtectedRoute>} />
       <Route component={NotFound} />
     </Switch>
   );
@@ -31,7 +93,9 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <Router />
+          <AuthProvider>
+            <Router />
+          </AuthProvider>
         </WouterRouter>
         <Toaster />
       </TooltipProvider>

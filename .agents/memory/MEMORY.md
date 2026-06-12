@@ -1,0 +1,3 @@
+- [Express 5 param types](express5-param-types.md) — `req.params[key]` is `string | string[]` in @types/express@5; always wrap with `String(req.params.foo)` before parseInt.
+- [Orval query options](orval-query-options.md) — generated hooks type `query` option as `UseQueryOptions` requiring `queryKey`; use `as any` for `{enabled}` or `{retry}` only options.
+- [DB lib rebuild order](db-lib-rebuild.md) — after any change to a lib/* package, run `pnpm run typecheck:libs` before leaf artifact typechecks or you get phantom "module has no exported member" errors.

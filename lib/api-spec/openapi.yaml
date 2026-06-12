@@ -1,22 +1,37 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Equipment Check-in/Check-out System API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication
+  - name: organizations
+    description: Organization management
+  - name: users
+    description: User management
+  - name: teams
+    description: Team management
+  - name: equipment
+    description: Equipment catalog
+  - name: fields
+    description: Equipment custom fields
+  - name: checkouts
+    description: Check-in/Check-out operations
+  - name: dashboard
+    description: Dashboard summaries
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +39,1512 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ── Auth ─────────────────────────────────────────────────────────────────
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUser"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current authenticated user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUser"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Register a new account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterInput"
+      responses:
+        "201":
+          description: Account created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUser"
+        "409":
+          description: Email already in use
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ── Organizations ─────────────────────────────────────────────────────────
+  /organizations:
+    get:
+      operationId: listOrganizations
+      tags: [organizations]
+      summary: List organizations (superadmin only)
+      responses:
+        "200":
+          description: List of organizations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Organization"
+    post:
+      operationId: createOrganization
+      tags: [organizations]
+      summary: Create an organization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationInput"
+      responses:
+        "201":
+          description: Created organization
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+
+  /organizations/{orgId}:
+    get:
+      operationId: getOrganization
+      tags: [organizations]
+      summary: Get organization by ID
+      parameters:
+        - name: orgId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Organization
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateOrganization
+      tags: [organizations]
+      summary: Update organization
+      parameters:
+        - name: orgId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationUpdate"
+      responses:
+        "200":
+          description: Updated organization
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+
+  # ── Users ─────────────────────────────────────────────────────────────────
+  /users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      summary: List users in the current organization
+      parameters:
+        - name: teamId
+          in: query
+          schema:
+            type: integer
+        - name: role
+          in: query
+          schema:
+            type: string
+            enum: [org_admin, team_manager, member]
+      responses:
+        "200":
+          description: List of users
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+    post:
+      operationId: createUser
+      tags: [users]
+      summary: Invite / create a user in the organization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserInput"
+      responses:
+        "201":
+          description: Created user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /users/{userId}:
+    get:
+      operationId: getUser
+      tags: [users]
+      summary: Get user by ID
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateUser
+      tags: [users]
+      summary: Update user
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserUpdate"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+    delete:
+      operationId: deleteUser
+      tags: [users]
+      summary: Remove user from organization
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  # ── Teams ─────────────────────────────────────────────────────────────────
+  /teams:
+    get:
+      operationId: listTeams
+      tags: [teams]
+      summary: List teams in the organization
+      responses:
+        "200":
+          description: List of teams
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Team"
+    post:
+      operationId: createTeam
+      tags: [teams]
+      summary: Create a team
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamInput"
+      responses:
+        "201":
+          description: Created team
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+
+  /teams/{teamId}:
+    get:
+      operationId: getTeam
+      tags: [teams]
+      summary: Get team by ID
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Team
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateTeam
+      tags: [teams]
+      summary: Update team
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamUpdate"
+      responses:
+        "200":
+          description: Updated team
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+    delete:
+      operationId: deleteTeam
+      tags: [teams]
+      summary: Delete team
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /teams/{teamId}/members:
+    get:
+      operationId: listTeamMembers
+      tags: [teams]
+      summary: List members of a team
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Team members
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TeamMember"
+    post:
+      operationId: addTeamMember
+      tags: [teams]
+      summary: Add a member to a team
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamMemberInput"
+      responses:
+        "201":
+          description: Added member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamMember"
+
+  /teams/{teamId}/members/{userId}:
+    patch:
+      operationId: updateTeamMember
+      tags: [teams]
+      summary: Update team member role
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamMemberUpdate"
+      responses:
+        "200":
+          description: Updated member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamMember"
+    delete:
+      operationId: removeTeamMember
+      tags: [teams]
+      summary: Remove a member from a team
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  # ── Equipment ─────────────────────────────────────────────────────────────
+  /equipment:
+    get:
+      operationId: listEquipment
+      tags: [equipment]
+      summary: List equipment
+      parameters:
+        - name: teamId
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [available, checked_out, maintenance, retired]
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of equipment
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Equipment"
+    post:
+      operationId: createEquipment
+      tags: [equipment]
+      summary: Create equipment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EquipmentInput"
+      responses:
+        "201":
+          description: Created equipment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Equipment"
+
+  /equipment/{equipmentId}:
+    get:
+      operationId: getEquipment
+      tags: [equipment]
+      summary: Get equipment by ID
+      parameters:
+        - name: equipmentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Equipment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateEquipment
+      tags: [equipment]
+      summary: Update equipment
+      parameters:
+        - name: equipmentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EquipmentUpdate"
+      responses:
+        "200":
+          description: Updated equipment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Equipment"
+    delete:
+      operationId: deleteEquipment
+      tags: [equipment]
+      summary: Delete equipment
+      parameters:
+        - name: equipmentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /equipment/{equipmentId}/qr:
+    get:
+      operationId: getEquipmentQr
+      tags: [equipment]
+      summary: Get QR code SVG for equipment
+      parameters:
+        - name: equipmentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: QR code data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QrCode"
+
+  /equipment/{equipmentId}/active-checkout:
+    get:
+      operationId: getActiveCheckout
+      tags: [equipment]
+      summary: Get the active checkout for a piece of equipment (if any)
+      parameters:
+        - name: equipmentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Active checkout or null
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutDetail"
+        "404":
+          description: No active checkout
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ── Equipment Fields ──────────────────────────────────────────────────────
+  /equipment/{equipmentId}/fields:
+    get:
+      operationId: listEquipmentFields
+      tags: [fields]
+      summary: List custom field definitions for equipment
+      parameters:
+        - name: equipmentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Field definitions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EquipmentField"
+    post:
+      operationId: createEquipmentField
+      tags: [fields]
+      summary: Create a custom field for equipment
+      parameters:
+        - name: equipmentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EquipmentFieldInput"
+      responses:
+        "201":
+          description: Created field
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentField"
+
+  /equipment/{equipmentId}/fields/{fieldId}:
+    patch:
+      operationId: updateEquipmentField
+      tags: [fields]
+      summary: Update a custom field definition
+      parameters:
+        - name: equipmentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: fieldId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EquipmentFieldUpdate"
+      responses:
+        "200":
+          description: Updated field
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentField"
+    delete:
+      operationId: deleteEquipmentField
+      tags: [fields]
+      summary: Delete a custom field definition
+      parameters:
+        - name: equipmentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: fieldId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  # ── Checkouts ─────────────────────────────────────────────────────────────
+  /checkouts:
+    get:
+      operationId: listCheckouts
+      tags: [checkouts]
+      summary: List checkout records
+      parameters:
+        - name: equipmentId
+          in: query
+          schema:
+            type: integer
+        - name: userId
+          in: query
+          schema:
+            type: integer
+        - name: teamId
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, returned]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Checkout records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Checkout"
+    post:
+      operationId: createCheckout
+      tags: [checkouts]
+      summary: Check out equipment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckoutInput"
+      responses:
+        "201":
+          description: Checkout created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutDetail"
+        "409":
+          description: Equipment already checked out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /checkouts/{checkoutId}:
+    get:
+      operationId: getCheckout
+      tags: [checkouts]
+      summary: Get checkout by ID
+      parameters:
+        - name: checkoutId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Checkout
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateCheckout
+      tags: [checkouts]
+      summary: Check in equipment (close a checkout)
+      parameters:
+        - name: checkoutId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckoutUpdate"
+      responses:
+        "200":
+          description: Checked in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutDetail"
+
+  # ── Dashboard ─────────────────────────────────────────────────────────────
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Get dashboard summary counts
+      responses:
+        "200":
+          description: Summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /dashboard/activity:
+    get:
+      operationId: getDashboardActivity
+      tags: [dashboard]
+      summary: Get recent activity feed
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Recent activity
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityItem"
+
 components:
   schemas:
     HealthStatus:
       type: object
+      required: [status]
       properties:
         status:
           type: string
-      required:
-        - status
 
+    SuccessResponse:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    # ── Auth ────────────────────────────────────────────────────────────────
+    LoginInput:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 6
+
+    RegisterInput:
+      type: object
+      required: [name, email, password]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 6
+        orgName:
+          type: string
+          description: If provided, creates a new organization and makes this user org_admin
+
+    AuthUser:
+      type: object
+      required: [id, name, email, orgRole]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        orgRole:
+          type: string
+          enum: [org_admin, team_manager, member]
+        organizationId:
+          type: ["integer", "null"]
+        organizationName:
+          type: ["string", "null"]
+
+    # ── Organizations ────────────────────────────────────────────────────────
+    Organization:
+      type: object
+      required: [id, name, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+        memberCount:
+          type: integer
+        teamCount:
+          type: integer
+        equipmentCount:
+          type: integer
+
+    OrganizationInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+
+    OrganizationUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+
+    # ── Users ───────────────────────────────────────────────────────────────
+    User:
+      type: object
+      required: [id, name, email, orgRole, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        orgRole:
+          type: string
+          enum: [org_admin, team_manager, member]
+        organizationId:
+          type: ["integer", "null"]
+        createdAt:
+          type: string
+          format: date-time
+        teams:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamSummary"
+        activeCheckoutsCount:
+          type: integer
+
+    UserInput:
+      type: object
+      required: [name, email, orgRole]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 6
+        orgRole:
+          type: string
+          enum: [org_admin, team_manager, member]
+
+    UserUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        email:
+          type: string
+          format: email
+        orgRole:
+          type: string
+          enum: [org_admin, team_manager, member]
+        password:
+          type: string
+          minLength: 6
+
+    # ── Teams ───────────────────────────────────────────────────────────────
+    Team:
+      type: object
+      required: [id, name, organizationId, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: ["string", "null"]
+        organizationId:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        memberCount:
+          type: integer
+        equipmentCount:
+          type: integer
+
+    TeamSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        teamRole:
+          type: string
+          enum: [manager, member]
+
+    TeamInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+
+    TeamUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+
+    TeamMember:
+      type: object
+      required: [userId, teamId, teamRole, name, email]
+      properties:
+        userId:
+          type: integer
+        teamId:
+          type: integer
+        teamRole:
+          type: string
+          enum: [manager, member]
+        name:
+          type: string
+        email:
+          type: string
+        orgRole:
+          type: string
+          enum: [org_admin, team_manager, member]
+        joinedAt:
+          type: string
+          format: date-time
+
+    TeamMemberInput:
+      type: object
+      required: [userId, teamRole]
+      properties:
+        userId:
+          type: integer
+        teamRole:
+          type: string
+          enum: [manager, member]
+
+    TeamMemberUpdate:
+      type: object
+      required: [teamRole]
+      properties:
+        teamRole:
+          type: string
+          enum: [manager, member]
+
+    # ── Equipment ───────────────────────────────────────────────────────────
+    Equipment:
+      type: object
+      required: [id, name, status, organizationId, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: ["string", "null"]
+        serialNumber:
+          type: ["string", "null"]
+        category:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [available, checked_out, maintenance, retired]
+        organizationId:
+          type: integer
+        teamId:
+          type: ["integer", "null"]
+        teamName:
+          type: ["string", "null"]
+        qrToken:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        customFieldCount:
+          type: integer
+        activeCheckout:
+          type: ["object", "null"]
+          properties:
+            id:
+              type: integer
+            checkedOutBy:
+              type: string
+            checkedOutAt:
+              type: string
+              format: date-time
+
+    EquipmentDetail:
+      type: object
+      required: [id, name, status, organizationId, createdAt, fields]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: ["string", "null"]
+        serialNumber:
+          type: ["string", "null"]
+        category:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [available, checked_out, maintenance, retired]
+        organizationId:
+          type: integer
+        teamId:
+          type: ["integer", "null"]
+        teamName:
+          type: ["string", "null"]
+        qrToken:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/EquipmentField"
+        activeCheckout:
+          type: ["object", "null"]
+          properties:
+            id:
+              type: integer
+            checkedOutBy:
+              type: string
+            checkedOutAt:
+              type: string
+              format: date-time
+
+    EquipmentInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        serialNumber:
+          type: string
+        category:
+          type: string
+        teamId:
+          type: integer
+
+    EquipmentUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        serialNumber:
+          type: string
+        category:
+          type: string
+        status:
+          type: string
+          enum: [available, checked_out, maintenance, retired]
+        teamId:
+          type: ["integer", "null"]
+
+    QrCode:
+      type: object
+      required: [equipmentId, token, url, svg]
+      properties:
+        equipmentId:
+          type: integer
+        token:
+          type: string
+        url:
+          type: string
+        svg:
+          type: string
+
+    # ── Equipment Fields ─────────────────────────────────────────────────────
+    EquipmentField:
+      type: object
+      required: [id, equipmentId, label, fieldType, required, sortOrder]
+      properties:
+        id:
+          type: integer
+        equipmentId:
+          type: integer
+        label:
+          type: string
+        fieldType:
+          type: string
+          enum: [text, number, date, select, checkbox, textarea]
+        required:
+          type: boolean
+        sortOrder:
+          type: integer
+        placeholder:
+          type: ["string", "null"]
+        options:
+          type: array
+          items:
+            type: string
+          description: Options for select fields
+        applyTo:
+          type: string
+          enum: [checkout, checkin, both]
+
+    EquipmentFieldInput:
+      type: object
+      required: [label, fieldType, required, applyTo]
+      properties:
+        label:
+          type: string
+          minLength: 1
+        fieldType:
+          type: string
+          enum: [text, number, date, select, checkbox, textarea]
+        required:
+          type: boolean
+        placeholder:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+        applyTo:
+          type: string
+          enum: [checkout, checkin, both]
+        sortOrder:
+          type: integer
+
+    EquipmentFieldUpdate:
+      type: object
+      properties:
+        label:
+          type: string
+          minLength: 1
+        fieldType:
+          type: string
+          enum: [text, number, date, select, checkbox, textarea]
+        required:
+          type: boolean
+        placeholder:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+        applyTo:
+          type: string
+          enum: [checkout, checkin, both]
+        sortOrder:
+          type: integer
+
+    # ── Checkouts ────────────────────────────────────────────────────────────
+    CheckoutFieldValue:
+      type: object
+      required: [fieldId, fieldLabel, value]
+      properties:
+        fieldId:
+          type: integer
+        fieldLabel:
+          type: string
+        value:
+          type: string
+
+    Checkout:
+      type: object
+      required: [id, equipmentId, equipmentName, userId, status, checkedOutAt]
+      properties:
+        id:
+          type: integer
+        equipmentId:
+          type: integer
+        equipmentName:
+          type: string
+        userId:
+          type: integer
+        userName:
+          type: string
+        userEmail:
+          type: string
+        teamId:
+          type: ["integer", "null"]
+        teamName:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [active, returned]
+        notes:
+          type: ["string", "null"]
+        checkedOutAt:
+          type: string
+          format: date-time
+        returnedAt:
+          type: ["string", "null"]
+        expectedReturnAt:
+          type: ["string", "null"]
+
+    CheckoutDetail:
+      type: object
+      required: [id, equipmentId, equipmentName, userId, status, checkedOutAt, checkoutFieldValues, checkinFieldValues]
+      properties:
+        id:
+          type: integer
+        equipmentId:
+          type: integer
+        equipmentName:
+          type: string
+        userId:
+          type: integer
+        userName:
+          type: string
+        userEmail:
+          type: string
+        teamId:
+          type: ["integer", "null"]
+        teamName:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [active, returned]
+        notes:
+          type: ["string", "null"]
+        checkedOutAt:
+          type: string
+          format: date-time
+        returnedAt:
+          type: ["string", "null"]
+        expectedReturnAt:
+          type: ["string", "null"]
+        checkoutFieldValues:
+          type: array
+          items:
+            $ref: "#/components/schemas/CheckoutFieldValue"
+        checkinFieldValues:
+          type: array
+          items:
+            $ref: "#/components/schemas/CheckoutFieldValue"
+
+    CheckoutInput:
+      type: object
+      required: [equipmentId]
+      properties:
+        equipmentId:
+          type: integer
+        notes:
+          type: string
+        expectedReturnAt:
+          type: string
+          format: date-time
+        fieldValues:
+          type: array
+          items:
+            type: object
+            required: [fieldId, value]
+            properties:
+              fieldId:
+                type: integer
+              value:
+                type: string
+
+    CheckoutUpdate:
+      type: object
+      properties:
+        notes:
+          type: string
+        fieldValues:
+          type: array
+          items:
+            type: object
+            required: [fieldId, value]
+            properties:
+              fieldId:
+                type: integer
+              value:
+                type: string
+
+    # ── Dashboard ────────────────────────────────────────────────────────────
+    DashboardSummary:
+      type: object
+      required: [totalEquipment, activeCheckouts, availableEquipment, totalUsers, totalTeams]
+      properties:
+        totalEquipment:
+          type: integer
+        activeCheckouts:
+          type: integer
+        availableEquipment:
+          type: integer
+        maintenanceEquipment:
+          type: integer
+        totalUsers:
+          type: integer
+        totalTeams:
+          type: integer
+        checkoutsToday:
+          type: integer
+        returnsToday:
+          type: integer
+        overdueCheckouts:
+          type: integer
+
+    ActivityItem:
+      type: object
+      required: [id, type, description, userId, userName, createdAt]
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum: [checkout, checkin, equipment_added, user_added, team_created]
+        description:
+          type: string
+        userId:
+          type: integer
+        userName:
+          type: string
+        equipmentId:
+          type: ["integer", "null"]
+        equipmentName:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
