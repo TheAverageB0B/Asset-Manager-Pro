@@ -250,6 +250,12 @@ export interface Equipment {
   serialNumber?: string | null;
   /** @nullable */
   category?: string | null;
+  /** @nullable */
+  categoryId?: number | null;
+  /** @nullable */
+  categoryName?: string | null;
+  /** @nullable */
+  categoryColor?: string | null;
   status: EquipmentStatus;
   organizationId: number;
   /** @nullable */
@@ -337,6 +343,12 @@ export interface EquipmentDetail {
   serialNumber?: string | null;
   /** @nullable */
   category?: string | null;
+  /** @nullable */
+  categoryId?: number | null;
+  /** @nullable */
+  categoryName?: string | null;
+  /** @nullable */
+  categoryColor?: string | null;
   status: EquipmentDetailStatus;
   organizationId: number;
   /** @nullable */
@@ -356,6 +368,8 @@ export interface EquipmentInput {
   description?: string;
   serialNumber?: string;
   category?: string;
+  /** ID of the custom category */
+  categoryId?: number;
   teamId?: number;
 }
 
@@ -375,6 +389,11 @@ export interface EquipmentUpdate {
   description?: string;
   serialNumber?: string;
   category?: string;
+  /**
+     * ID of the custom category
+     * @nullable
+     */
+  categoryId?: number | null;
   status?: EquipmentUpdateStatus;
   /** @nullable */
   teamId?: number | null;
@@ -583,6 +602,44 @@ export interface ActivityItem {
   /** @nullable */
   equipmentName?: string | null;
   createdAt: string;
+}
+
+export interface Category {
+  id: number;
+  organizationId: number;
+  name: string;
+  /** @nullable */
+  parentId?: number | null;
+  /** @nullable */
+  teamId?: number | null;
+  /** @nullable */
+  teamName?: string | null;
+  /** @nullable */
+  color?: string | null;
+  sortOrder: number;
+  equipmentCount?: number;
+  createdAt: string;
+}
+
+export interface CategoryInput {
+  /** @minLength 1 */
+  name: string;
+  parentId?: number;
+  teamId?: number;
+  color?: string;
+  sortOrder?: number;
+}
+
+export interface CategoryUpdate {
+  /** @minLength 1 */
+  name?: string;
+  /** @nullable */
+  parentId?: number | null;
+  /** @nullable */
+  teamId?: number | null;
+  /** @nullable */
+  color?: string | null;
+  sortOrder?: number;
 }
 
 export type ListUsersParams = {

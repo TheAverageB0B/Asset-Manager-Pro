@@ -1,15 +1,14 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { useListEquipment, useCreateEquipment, ListEquipmentStatus } from "@workspace/api-client-react";
+import { useListEquipment, useCreateEquipment, useListCategories, ListEquipmentStatus } from "@workspace/api-client-react";
 import { useAuth } from "@/context/AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Package, Plus, Search, QrCode, ChevronRight, ScanLine } from "lucide-react";
+import { Package, Plus, Search, QrCode, ChevronRight, Tags } from "lucide-react";
 
 const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
   available:   { label: "Available",    cls: "status-available" },
@@ -25,29 +24,55 @@ export default function EquipmentListPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [addOpen, setAddOpen] = useState(false);
-  const [form, setForm] = useState({ name: "", description: "", serialNumber: "", category: "" });
+  const [form, setForm] = useState({ name: "", description: "", serialNumber: "", categoryId: "" });
 
   const { data: equipment, isLoading } = useListEquipment({
     ...(statusFilter !== "all" ? { status: statusFilter as ListEquipmentStatus } : {}),
     ...(search ? { search } : {}),
   });
+  const { data: categories = [] } = useListCategories();
   const create = useCreateEquipment();
   const isManager = user?.orgRole === "org_admin" || user?.orgRole === "team_manager";
+
+  const getCategoryLabel = (catId?: number | null) => {
+    if (!catId) return null;
+    const cat = categories.find(c => c.id === catId);
+    if (!cat) return null;
+    if (cat.parentId) {
+      const parent = categories.find(c => c.id === cat.parentId);
+      return parent ? `${parent.name} › ${cat.name}` : cat.name;
+    }
+    return cat.name;
+  };
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     create.mutate(
-      { data: { name: form.name, description: form.description || undefined, serialNumber: form.serialNumber || undefined, category: form.category || undefined } },
+      {
+        data: {
+          name: form.name,
+          description: form.description || undefined,
+          serialNumber: form.serialNumber || undefined,
+          categoryId: form.categoryId ? parseInt(form.categoryId) : undefined,
+        }
+      },
       {
         onSuccess: (item) => {
           queryClient.invalidateQueries();
           setAddOpen(false);
-          setForm({ name: "", description: "", serialNumber: "", category: "" });
+          setForm({ name: "", description: "", serialNumber: "", categoryId: "" });
           setLocation(`/equipment/${item.id}`);
         },
       }
     );
   };
+
+  // Build category options: top-level first, then children indented
+  const topLevel = categories.filter(c => !c.parentId);
+  const categoryOptions = topLevel.flatMap(parent => [
+    parent,
+    ...categories.filter(c => c.parentId === parent.id),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -96,6 +121,8 @@ export default function EquipmentListPage() {
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {equipment.map((item) => {
             const s = STATUS_LABELS[item.status] ?? STATUS_LABELS.available;
+            const catLabel = getCategoryLabel(item.categoryId) ?? item.category;
+            const cat = item.categoryId ? categories.find(c => c.id === item.categoryId) : null;
             return (
               <Link key={item.id} href={`/equipment/${item.id}`}>
                 <div className="bg-card border border-card-border rounded-xl p-5 hover:border-primary/40 hover:shadow-md transition-all cursor-pointer group">
@@ -111,8 +138,13 @@ export default function EquipmentListPage() {
                   {item.serialNumber && (
                     <p className="text-xs text-muted-foreground mt-1 font-mono">SN: {item.serialNumber}</p>
                   )}
-                  {item.category && (
-                    <p className="text-xs text-muted-foreground mt-0.5">{item.category}</p>
+                  {catLabel && (
+                    <div className="flex items-center gap-1 mt-1">
+                      {cat?.color && (
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ background: cat.color }} />
+                      )}
+                      <p className="text-xs text-muted-foreground">{catLabel}</p>
+                    </div>
                   )}
                   <div className="flex items-center justify-between mt-3 pt-3 border-t border-border">
                     <span className="text-xs text-muted-foreground flex items-center gap-1">
@@ -155,7 +187,31 @@ export default function EquipmentListPage() {
             </div>
             <div className="space-y-1.5">
               <Label>Category</Label>
-              <Input placeholder="e.g. Camera, Power Tool, AV Gear" value={form.category} onChange={(e) => setForm(f => ({ ...f, category: e.target.value }))} />
+              {categories.length > 0 ? (
+                <Select value={form.categoryId} onValueChange={v => setForm(f => ({ ...f, categoryId: v }))}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select a category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="">No category</SelectItem>
+                    {categoryOptions.map(cat => (
+                      <SelectItem key={cat.id} value={String(cat.id)}>
+                        <span className="flex items-center gap-2">
+                          {cat.parentId && <span className="text-muted-foreground">↳ </span>}
+                          {cat.color && <span className="inline-block w-2 h-2 rounded-full" style={{ background: cat.color }} />}
+                          {cat.name}
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground border border-dashed border-border rounded-md px-3 py-2">
+                  <Tags className="h-4 w-4" />
+                  <span>No categories yet — </span>
+                  <Link href="/categories" className="text-primary hover:underline">create one first</Link>
+                </div>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label>Serial number</Label>

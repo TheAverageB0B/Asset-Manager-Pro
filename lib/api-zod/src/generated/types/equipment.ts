@@ -17,6 +17,12 @@ export interface Equipment {
   serialNumber?: string | null;
   /** @nullable */
   category?: string | null;
+  /** @nullable */
+  categoryId?: number | null;
+  /** @nullable */
+  categoryName?: string | null;
+  /** @nullable */
+  categoryColor?: string | null;
   status: EquipmentStatus;
   organizationId: number;
   /** @nullable */

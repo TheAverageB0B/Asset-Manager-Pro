@@ -409,6 +409,83 @@ export const RemoveTeamMemberResponse = zod.object({
 
 
 /**
+ * @summary List categories for the organization
+ */
+export const ListCategoriesResponseItem = zod.object({
+  "id": zod.number(),
+  "organizationId": zod.number(),
+  "name": zod.string(),
+  "parentId": zod.number().nullish(),
+  "teamId": zod.number().nullish(),
+  "teamName": zod.string().nullish(),
+  "color": zod.string().nullish(),
+  "sortOrder": zod.number(),
+  "equipmentCount": zod.number().optional(),
+  "createdAt": zod.coerce.date()
+})
+export const ListCategoriesResponse = zod.array(ListCategoriesResponseItem)
+
+
+/**
+ * @summary Create a category
+ */
+
+
+
+export const CreateCategoryBody = zod.object({
+  "name": zod.string().min(1),
+  "parentId": zod.number().optional(),
+  "teamId": zod.number().optional(),
+  "color": zod.string().optional(),
+  "sortOrder": zod.number().optional()
+})
+
+
+/**
+ * @summary Update a category
+ */
+export const UpdateCategoryParams = zod.object({
+  "categoryId": zod.coerce.number()
+})
+
+
+
+
+export const UpdateCategoryBody = zod.object({
+  "name": zod.string().min(1).optional(),
+  "parentId": zod.number().nullish(),
+  "teamId": zod.number().nullish(),
+  "color": zod.string().nullish(),
+  "sortOrder": zod.number().optional()
+})
+
+export const UpdateCategoryResponse = zod.object({
+  "id": zod.number(),
+  "organizationId": zod.number(),
+  "name": zod.string(),
+  "parentId": zod.number().nullish(),
+  "teamId": zod.number().nullish(),
+  "teamName": zod.string().nullish(),
+  "color": zod.string().nullish(),
+  "sortOrder": zod.number(),
+  "equipmentCount": zod.number().optional(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Delete a category
+ */
+export const DeleteCategoryParams = zod.object({
+  "categoryId": zod.coerce.number()
+})
+
+export const DeleteCategoryResponse = zod.object({
+  "success": zod.boolean()
+})
+
+
+/**
  * @summary List equipment
  */
 export const ListEquipmentQueryParams = zod.object({
@@ -423,6 +500,9 @@ export const ListEquipmentResponseItem = zod.object({
   "description": zod.string().nullish(),
   "serialNumber": zod.string().nullish(),
   "category": zod.string().nullish(),
+  "categoryId": zod.number().nullish(),
+  "categoryName": zod.string().nullish(),
+  "categoryColor": zod.string().nullish(),
   "status": zod.enum(['available', 'checked_out', 'maintenance', 'retired']),
   "organizationId": zod.number(),
   "teamId": zod.number().nullish(),
@@ -450,6 +530,7 @@ export const CreateEquipmentBody = zod.object({
   "description": zod.string().optional(),
   "serialNumber": zod.string().optional(),
   "category": zod.string().optional(),
+  "categoryId": zod.number().optional().describe('ID of the custom category'),
   "teamId": zod.number().optional()
 })
 
@@ -467,6 +548,9 @@ export const GetEquipmentResponse = zod.object({
   "description": zod.string().nullish(),
   "serialNumber": zod.string().nullish(),
   "category": zod.string().nullish(),
+  "categoryId": zod.number().nullish(),
+  "categoryName": zod.string().nullish(),
+  "categoryColor": zod.string().nullish(),
   "status": zod.enum(['available', 'checked_out', 'maintenance', 'retired']),
   "organizationId": zod.number(),
   "teamId": zod.number().nullish(),
@@ -509,6 +593,7 @@ export const UpdateEquipmentBody = zod.object({
   "description": zod.string().optional(),
   "serialNumber": zod.string().optional(),
   "category": zod.string().optional(),
+  "categoryId": zod.number().nullish().describe('ID of the custom category'),
   "status": zod.enum(['available', 'checked_out', 'maintenance', 'retired']).optional(),
   "teamId": zod.number().nullish()
 })
@@ -519,6 +604,9 @@ export const UpdateEquipmentResponse = zod.object({
   "description": zod.string().nullish(),
   "serialNumber": zod.string().nullish(),
   "category": zod.string().nullish(),
+  "categoryId": zod.number().nullish(),
+  "categoryName": zod.string().nullish(),
+  "categoryColor": zod.string().nullish(),
   "status": zod.enum(['available', 'checked_out', 'maintenance', 'retired']),
   "organizationId": zod.number(),
   "teamId": zod.number().nullish(),

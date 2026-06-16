@@ -13,6 +13,11 @@ export interface EquipmentUpdate {
   description?: string;
   serialNumber?: string;
   category?: string;
+  /**
+     * ID of the custom category
+     * @nullable
+     */
+  categoryId?: number | null;
   status?: EquipmentUpdateStatus;
   /** @nullable */
   teamId?: number | null;

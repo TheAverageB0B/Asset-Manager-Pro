@@ -3,6 +3,7 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { organizationsTable } from "./organizations";
 import { teamsTable } from "./teams";
+import { categoriesTable } from "./categories";
 
 export const equipmentTable = pgTable("equipment", {
   id: serial("id").primaryKey(),
@@ -13,6 +14,7 @@ export const equipmentTable = pgTable("equipment", {
   status: text("status", { enum: ["available", "checked_out", "maintenance", "retired"] }).notNull().default("available"),
   organizationId: integer("organization_id").notNull().references(() => organizationsTable.id, { onDelete: "cascade" }),
   teamId: integer("team_id").references(() => teamsTable.id, { onDelete: "set null" }),
+  categoryId: integer("category_id").references(() => categoriesTable.id, { onDelete: "set null" }),
   qrToken: text("qr_token").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),

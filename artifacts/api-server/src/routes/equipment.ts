@@ -1,7 +1,7 @@
 import { Router } from "express";
 import QRCode from "qrcode";
 import { randomUUID } from "crypto";
-import { db, equipmentTable, equipmentFieldsTable, checkoutsTable, teamsTable } from "@workspace/db";
+import { db, equipmentTable, equipmentFieldsTable, checkoutsTable, teamsTable, categoriesTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth";
 
@@ -15,9 +15,12 @@ router.get("/equipment", requireAuth, async (req, res) => {
   const items = await db.select({
     equipment: equipmentTable,
     teamName: teamsTable.name,
+    categoryName: categoriesTable.name,
+    categoryColor: categoriesTable.color,
   })
     .from(equipmentTable)
     .leftJoin(teamsTable, eq(teamsTable.id, equipmentTable.teamId))
+    .leftJoin(categoriesTable, eq(categoriesTable.id, equipmentTable.categoryId))
     .where(eq(equipmentTable.organizationId, user.organizationId));
 
   let filtered = items;
@@ -27,11 +30,12 @@ router.get("/equipment", requireAuth, async (req, res) => {
     filtered = filtered.filter(i =>
       i.equipment.name.toLowerCase().includes(q) ||
       i.equipment.serialNumber?.toLowerCase().includes(q) ||
-      i.equipment.category?.toLowerCase().includes(q)
+      i.equipment.category?.toLowerCase().includes(q) ||
+      i.categoryName?.toLowerCase().includes(q)
     );
   }
 
-  const result = await Promise.all(filtered.map(async ({ equipment: eq_, teamName }) => {
+  const result = await Promise.all(filtered.map(async ({ equipment: eq_, teamName, categoryName, categoryColor }) => {
     const activeCheckoutRows = await db.select().from(checkoutsTable)
       .where(and(eq(checkoutsTable.equipmentId, eq_.id), eq(checkoutsTable.status, "active"))).limit(1);
     const ac = activeCheckoutRows[0];
@@ -43,6 +47,9 @@ router.get("/equipment", requireAuth, async (req, res) => {
       description: eq_.description,
       serialNumber: eq_.serialNumber,
       category: eq_.category,
+      categoryId: eq_.categoryId,
+      categoryName: categoryName ?? null,
+      categoryColor: categoryColor ?? null,
       status: eq_.status,
       organizationId: eq_.organizationId,
       teamId: eq_.teamId,
@@ -59,7 +66,7 @@ router.get("/equipment", requireAuth, async (req, res) => {
 
 router.post("/equipment", requireAuth, requireRole("org_admin", "team_manager"), async (req, res) => {
   const user = req.user!;
-  const { name, description, serialNumber, category, teamId } = req.body;
+  const { name, description, serialNumber, category, categoryId, teamId } = req.body;
   if (!name) { res.status(400).json({ error: "Name is required" }); return; }
   const qrToken = randomUUID();
   const rows = await db.insert(equipmentTable).values({
@@ -67,13 +74,21 @@ router.post("/equipment", requireAuth, requireRole("org_admin", "team_manager"),
     description: description || null,
     serialNumber: serialNumber || null,
     category: category || null,
+    categoryId: categoryId || null,
     status: "available",
     organizationId: user.organizationId!,
     teamId: teamId || null,
     qrToken,
   }).returning();
   const item = rows[0];
-  res.status(201).json({ ...item, teamName: null, customFieldCount: 0, activeCheckout: null });
+  let categoryName: string | null = null;
+  let categoryColor: string | null = null;
+  if (item.categoryId) {
+    const cat = await db.select().from(categoriesTable).where(eq(categoriesTable.id, item.categoryId)).limit(1);
+    categoryName = cat[0]?.name ?? null;
+    categoryColor = cat[0]?.color ?? null;
+  }
+  res.status(201).json({ ...item, teamName: null, categoryName, categoryColor, customFieldCount: 0, activeCheckout: null });
 });
 
 // Public endpoint for QR scan page — returns basic equipment info without requiring auth
@@ -108,14 +123,20 @@ router.get("/equipment/:equipmentId/scan-info", async (req, res) => {
 
 router.get("/equipment/:equipmentId", requireAuth, async (req, res) => {
   const equipmentId = parseInt(String(req.params.equipmentId));
-  const rows = await db.select({ equipment: equipmentTable, teamName: teamsTable.name })
+  const rows = await db.select({
+    equipment: equipmentTable,
+    teamName: teamsTable.name,
+    categoryName: categoriesTable.name,
+    categoryColor: categoriesTable.color,
+  })
     .from(equipmentTable)
     .leftJoin(teamsTable, eq(teamsTable.id, equipmentTable.teamId))
+    .leftJoin(categoriesTable, eq(categoriesTable.id, equipmentTable.categoryId))
     .where(eq(equipmentTable.id, equipmentId))
     .limit(1);
 
   if (!rows[0]) { res.status(404).json({ error: "Equipment not found" }); return; }
-  const { equipment: eq_, teamName } = rows[0];
+  const { equipment: eq_, teamName, categoryName, categoryColor } = rows[0];
 
   const fields = await db.select().from(equipmentFieldsTable).where(eq(equipmentFieldsTable.equipmentId, equipmentId));
   const activeCheckoutRows = await db.select().from(checkoutsTable)
@@ -128,6 +149,9 @@ router.get("/equipment/:equipmentId", requireAuth, async (req, res) => {
     description: eq_.description,
     serialNumber: eq_.serialNumber,
     category: eq_.category,
+    categoryId: eq_.categoryId,
+    categoryName: categoryName ?? null,
+    categoryColor: categoryColor ?? null,
     status: eq_.status,
     organizationId: eq_.organizationId,
     teamId: eq_.teamId,
@@ -144,6 +168,8 @@ router.get("/equipment/:equipmentId", requireAuth, async (req, res) => {
       placeholder: f.placeholder,
       options: f.options,
       applyTo: f.applyTo,
+      conditionalFieldId: f.conditionalFieldId,
+      conditionalValue: f.conditionalValue,
     })),
     activeCheckout: ac ? { id: ac.id, checkedOutBy: String(ac.userId), checkedOutAt: ac.checkedOutAt } : null,
   });
@@ -151,17 +177,26 @@ router.get("/equipment/:equipmentId", requireAuth, async (req, res) => {
 
 router.patch("/equipment/:equipmentId", requireAuth, requireRole("org_admin", "team_manager"), async (req, res) => {
   const equipmentId = parseInt(String(req.params.equipmentId));
-  const { name, description, serialNumber, category, status, teamId } = req.body;
+  const { name, description, serialNumber, category, categoryId, status, teamId } = req.body;
   const updates: Record<string, unknown> = {};
   if (name !== undefined) updates.name = name;
   if (description !== undefined) updates.description = description;
   if (serialNumber !== undefined) updates.serialNumber = serialNumber;
   if (category !== undefined) updates.category = category;
+  if (categoryId !== undefined) updates.categoryId = categoryId || null;
   if (status !== undefined) updates.status = status;
   if (teamId !== undefined) updates.teamId = teamId;
   const updated = await db.update(equipmentTable).set(updates).where(eq(equipmentTable.id, equipmentId)).returning();
   if (!updated[0]) { res.status(404).json({ error: "Equipment not found" }); return; }
-  res.json({ ...updated[0], teamName: null, customFieldCount: 0, activeCheckout: null });
+  const item = updated[0];
+  let categoryName: string | null = null;
+  let categoryColor: string | null = null;
+  if (item.categoryId) {
+    const cat = await db.select().from(categoriesTable).where(eq(categoriesTable.id, item.categoryId)).limit(1);
+    categoryName = cat[0]?.name ?? null;
+    categoryColor = cat[0]?.color ?? null;
+  }
+  res.json({ ...item, teamName: null, categoryName, categoryColor, customFieldCount: 0, activeCheckout: null });
 });
 
 router.delete("/equipment/:equipmentId", requireAuth, requireRole("org_admin", "team_manager"), async (req, res) => {

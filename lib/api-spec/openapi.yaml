@@ -19,6 +19,8 @@ tags:
     description: Team management
   - name: equipment
     description: Equipment catalog
+  - name: categories
+    description: Equipment categories
   - name: fields
     description: Equipment custom fields
   - name: checkouts
@@ -501,6 +503,81 @@ paths:
       responses:
         "200":
           description: Removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  # ── Categories ────────────────────────────────────────────────────────────
+  /categories:
+    get:
+      operationId: listCategories
+      tags: [categories]
+      summary: List categories for the organization
+      responses:
+        "200":
+          description: Category list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Category"
+    post:
+      operationId: createCategory
+      tags: [categories]
+      summary: Create a category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+
+  /categories/{categoryId}:
+    patch:
+      operationId: updateCategory
+      tags: [categories]
+      summary: Update a category
+      parameters:
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+    delete:
+      operationId: deleteCategory
+      tags: [categories]
+      summary: Delete a category
+      parameters:
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
           content:
             application/json:
               schema:
@@ -1185,6 +1262,12 @@ components:
           type: ["string", "null"]
         category:
           type: ["string", "null"]
+        categoryId:
+          type: ["integer", "null"]
+        categoryName:
+          type: ["string", "null"]
+        categoryColor:
+          type: ["string", "null"]
         status:
           type: string
           enum: [available, checked_out, maintenance, retired]
@@ -1225,6 +1308,12 @@ components:
         serialNumber:
           type: ["string", "null"]
         category:
+          type: ["string", "null"]
+        categoryId:
+          type: ["integer", "null"]
+        categoryName:
+          type: ["string", "null"]
+        categoryColor:
           type: ["string", "null"]
         status:
           type: string
@@ -1268,6 +1357,9 @@ components:
           type: string
         category:
           type: string
+        categoryId:
+          type: integer
+          description: ID of the custom category
         teamId:
           type: integer
 
@@ -1283,6 +1375,9 @@ components:
           type: string
         category:
           type: string
+        categoryId:
+          type: ["integer", "null"]
+          description: ID of the custom category
         status:
           type: string
           enum: [available, checked_out, maintenance, retired]
@@ -1566,3 +1661,61 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    # ── Categories ────────────────────────────────────────────────────────────
+    Category:
+      type: object
+      required: [id, organizationId, name, sortOrder, createdAt]
+      properties:
+        id:
+          type: integer
+        organizationId:
+          type: integer
+        name:
+          type: string
+        parentId:
+          type: ["integer", "null"]
+        teamId:
+          type: ["integer", "null"]
+        teamName:
+          type: ["string", "null"]
+        color:
+          type: ["string", "null"]
+        sortOrder:
+          type: integer
+        equipmentCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    CategoryInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        parentId:
+          type: integer
+        teamId:
+          type: integer
+        color:
+          type: string
+        sortOrder:
+          type: integer
+
+    CategoryUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        parentId:
+          type: ["integer", "null"]
+        teamId:
+          type: ["integer", "null"]
+        color:
+          type: ["string", "null"]
+        sortOrder:
+          type: integer

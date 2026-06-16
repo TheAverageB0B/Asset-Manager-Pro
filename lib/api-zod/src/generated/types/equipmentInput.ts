@@ -12,5 +12,7 @@ export interface EquipmentInput {
   description?: string;
   serialNumber?: string;
   category?: string;
+  /** ID of the custom category */
+  categoryId?: number;
   teamId?: number;
 }

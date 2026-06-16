@@ -14,6 +14,7 @@ import {
   X,
   ScanLine,
   ShieldCheck,
+  Tags,
 } from "lucide-react";
 import { useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -42,6 +43,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     { href: "/equipment", label: "Equipment", icon: Package },
     { href: "/checkouts", label: "Checkouts", icon: ListChecks },
     ...(isManager ? [{ href: "/teams", label: "Teams", icon: Users }] : []),
+    ...(isManager ? [{ href: "/categories", label: "Categories", icon: Tags }] : []),
     ...(isAdmin ? [{ href: "/users", label: "Users", icon: ShieldCheck }] : []),
     { href: "/settings", label: "Settings", icon: Settings },
   ];

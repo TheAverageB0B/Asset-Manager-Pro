@@ -3,7 +3,7 @@ import { Link, useLocation } from "wouter";
 import {
   useGetEquipment, useGetEquipmentQr, useListEquipmentFields, useListCheckouts,
   useUpdateEquipment, useDeleteEquipment, useCreateEquipmentField, useUpdateEquipmentField,
-  useDeleteEquipmentField, useCreateCheckout, useUpdateCheckout,
+  useDeleteEquipmentField, useCreateCheckout, useUpdateCheckout, useListCategories,
   EquipmentFieldInputFieldType, EquipmentFieldUpdateFieldType, EquipmentUpdateStatus,
   EquipmentFieldInputApplyTo, EquipmentFieldUpdateApplyTo,
 } from "@workspace/api-client-react";
@@ -21,7 +21,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { FormField, FieldDef, isFieldVisible } from "@/components/DynamicField";
 import {
   ChevronLeft, QrCode, Download, Plus, Pencil, Trash2, MoreVertical,
-  CheckSquare, ClipboardList, Settings2, Clock, User,
+  CheckSquare, ClipboardList, Settings2, Clock, User, Tags,
 } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
 
@@ -279,11 +279,14 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
   const [checkinNotes, setCheckinNotes] = useState("");
   const [checkinFieldValues, setCheckinFieldValues] = useState<Record<number, string>>({});
   const [checkinError, setCheckinError] = useState("");
+  const [editDetailsOpen, setEditDetailsOpen] = useState(false);
+  const [detailsForm, setDetailsForm] = useState({ name: "", description: "", serialNumber: "", categoryId: "" });
 
   const { data: equipment, isLoading } = useGetEquipment(id);
   const { data: qr } = useGetEquipmentQr(id, { query: { enabled: !!equipment } as any });
   const { data: rawFields } = useListEquipmentFields(id);
   const { data: checkouts } = useListCheckouts({ equipmentId: id });
+  const { data: categories = [] } = useListCategories();
   const deleteEquipment = useDeleteEquipment();
   const updateEquipment = useUpdateEquipment();
   const deleteField = useDeleteEquipmentField();
@@ -296,6 +299,33 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
   const checkinFields = fields.filter(f => f.applyTo === "checkin" || f.applyTo === "both");
 
   const setCheckinFv = (fieldId: number, v: string) => setCheckinFieldValues(fv => ({ ...fv, [fieldId]: v }));
+
+  const openEditDetails = () => {
+    if (!equipment) return;
+    setDetailsForm({
+      name: equipment.name,
+      description: equipment.description ?? "",
+      serialNumber: equipment.serialNumber ?? "",
+      categoryId: equipment.categoryId ? String(equipment.categoryId) : "",
+    });
+    setEditDetailsOpen(true);
+  };
+
+  const handleSaveDetails = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateEquipment.mutate(
+      {
+        equipmentId: id,
+        data: {
+          name: detailsForm.name,
+          description: detailsForm.description || undefined,
+          serialNumber: detailsForm.serialNumber || undefined,
+          categoryId: detailsForm.categoryId ? parseInt(detailsForm.categoryId) : null,
+        },
+      },
+      { onSuccess: () => { queryClient.invalidateQueries(); setEditDetailsOpen(false); } }
+    );
+  };
 
   const handleDelete = async () => {
     if (!confirm("Delete this equipment? This cannot be undone.")) return;
@@ -358,7 +388,16 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
             <h1 className="text-2xl font-bold text-foreground">{equipment.name}</h1>
             <span className={`text-xs font-medium px-2.5 py-1 rounded-full border ${s.cls}`}>{s.label}</span>
           </div>
-          {equipment.category && <p className="text-sm text-muted-foreground mt-0.5">{equipment.category}</p>}
+          {(equipment.categoryName || equipment.category) && (
+            <div className="flex items-center gap-1.5 mt-0.5">
+              {equipment.categoryColor && (
+                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: equipment.categoryColor }} />
+              )}
+              <p className="text-sm text-muted-foreground">
+                {equipment.categoryName ?? equipment.category}
+              </p>
+            </div>
+          )}
         </div>
         {isManager && (
           <DropdownMenu>
@@ -366,6 +405,9 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
               <Button variant="outline" size="icon"><MoreVertical className="h-4 w-4" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={openEditDetails}>
+                <Pencil className="h-3.5 w-3.5 mr-2" /> Edit details
+              </DropdownMenuItem>
               {["available", "maintenance", "retired"].filter(st => st !== equipment.status).map(st => (
                 <DropdownMenuItem key={st} onClick={() => handleStatusChange(st)} className="capitalize">
                   Set to {st}
@@ -385,6 +427,17 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
           {/* Details card */}
           <div className="bg-card border border-card-border rounded-xl p-5 shadow-sm space-y-3">
             <h2 className="font-semibold text-xs text-muted-foreground uppercase tracking-wide">Details</h2>
+            {(equipment.categoryName || equipment.category) && (
+              <div>
+                <p className="text-xs text-muted-foreground">Category</p>
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  {equipment.categoryColor && (
+                    <span className="w-2 h-2 rounded-full shrink-0" style={{ background: equipment.categoryColor }} />
+                  )}
+                  <p className="text-sm font-medium">{equipment.categoryName ?? equipment.category}</p>
+                </div>
+              </div>
+            )}
             {equipment.serialNumber && (
               <div>
                 <p className="text-xs text-muted-foreground">Serial number</p>
@@ -569,6 +622,72 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
           </Tabs>
         </div>
       </div>
+
+      {/* Edit Details Dialog */}
+      <Dialog open={editDetailsOpen} onOpenChange={o => { if (!o) setEditDetailsOpen(false); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Edit equipment details</DialogTitle></DialogHeader>
+          <form onSubmit={handleSaveDetails} className="space-y-4 pt-2">
+            <div className="space-y-1.5">
+              <Label>Name <span className="text-destructive">*</span></Label>
+              <Input value={detailsForm.name} onChange={e => setDetailsForm(f => ({ ...f, name: e.target.value }))} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Category</Label>
+              {categories.length > 0 ? (
+                <Select value={detailsForm.categoryId} onValueChange={v => setDetailsForm(f => ({ ...f, categoryId: v }))}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="No category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="">No category</SelectItem>
+                    {(() => {
+                      const topLevel = categories.filter(c => !c.parentId);
+                      return topLevel.flatMap(parent => [
+                        <SelectItem key={parent.id} value={String(parent.id)}>
+                          <span className="flex items-center gap-2">
+                            {parent.color && <span className="inline-block w-2 h-2 rounded-full" style={{ background: parent.color }} />}
+                            {parent.name}
+                          </span>
+                        </SelectItem>,
+                        ...categories.filter(c => c.parentId === parent.id).map(child => (
+                          <SelectItem key={child.id} value={String(child.id)}>
+                            <span className="flex items-center gap-2">
+                              <span className="text-muted-foreground">↳</span>
+                              {child.color && <span className="inline-block w-2 h-2 rounded-full" style={{ background: child.color }} />}
+                              {child.name}
+                            </span>
+                          </SelectItem>
+                        )),
+                      ]);
+                    })()}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground border border-dashed border-border rounded-md px-3 py-2">
+                  <Tags className="h-4 w-4" />
+                  <span>No categories — </span>
+                  <Link href="/categories" className="text-primary hover:underline">create one first</Link>
+                </div>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label>Serial number</Label>
+              <Input placeholder="SN-001" value={detailsForm.serialNumber} onChange={e => setDetailsForm(f => ({ ...f, serialNumber: e.target.value }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Description</Label>
+              <Input placeholder="Short description" value={detailsForm.description} onChange={e => setDetailsForm(f => ({ ...f, description: e.target.value }))} />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditDetailsOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={updateEquipment.isPending}>
+                {updateEquipment.isPending ? "Saving..." : "Save changes"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* Add/Edit Field Dialog */}
       <Dialog open={fieldDialogOpen} onOpenChange={(o) => { if (!o) { setFieldDialogOpen(false); setEditField(null); } }}>

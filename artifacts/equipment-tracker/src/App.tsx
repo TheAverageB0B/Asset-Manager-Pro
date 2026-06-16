@@ -15,6 +15,7 @@ import CheckoutsPage from "@/pages/checkouts";
 import TeamsListPage from "@/pages/teams-list";
 import TeamDetailPage from "@/pages/team-detail";
 import UsersPage from "@/pages/users";
+import CategoriesPage from "@/pages/categories";
 import SettingsPage from "@/pages/settings";
 import NotFound from "@/pages/not-found";
 import { useEffect } from "react";
@@ -82,6 +83,7 @@ function Router() {
       <Route path="/checkouts" component={() => <ProtectedRoute><CheckoutsPage /></ProtectedRoute>} />
       <Route path="/teams" component={() => <ProtectedRoute><TeamsListPage /></ProtectedRoute>} />
       <Route path="/teams/:id" component={TeamDetailRoute} />
+      <Route path="/categories" component={() => <ProtectedRoute><CategoriesPage /></ProtectedRoute>} />
       <Route path="/users" component={() => <ProtectedRoute><UsersPage /></ProtectedRoute>} />
       <Route path="/settings" component={() => <ProtectedRoute><SettingsPage /></ProtectedRoute>} />
       <Route component={NotFound} />
