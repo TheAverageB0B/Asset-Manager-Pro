@@ -1,14 +1,14 @@
-import { useState } from "react";
-import { Link, useLocation } from "wouter";
-import { useGetEquipment, useListEquipmentFields, useGetActiveCheckout, useCreateCheckout, useUpdateCheckout } from "@workspace/api-client-react";
+import { useState, useEffect } from "react";
+import { Link } from "wouter";
+import { useGetEquipment, useGetActiveCheckout, useCreateCheckout, useUpdateCheckout } from "@workspace/api-client-react";
 import { useAuth } from "@/context/AuthContext";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ScanLine, Package, CheckSquare, ArrowLeft, AlertCircle, User, Clock } from "lucide-react";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { FormField, FieldDef, isFieldVisible } from "@/components/DynamicField";
+import { ScanLine, Package, CheckSquare, AlertCircle, User, Clock, X } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -24,79 +24,62 @@ const STATUS_LABELS: Record<string, string> = {
   retired: "Retired",
 };
 
-function DynamicField({ field, value, onChange }: {
-  field: { id: number; label: string; fieldType: string; required: boolean; options?: string[] | null; placeholder?: string | null };
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  if (field.fieldType === "select" && field.options) {
-    return (
-      <Select value={value} onValueChange={onChange} required={field.required}>
-        <SelectTrigger className="h-12 text-base"><SelectValue placeholder="Select..." /></SelectTrigger>
-        <SelectContent>
-          {field.options.map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
-        </SelectContent>
-      </Select>
-    );
-  }
-  if (field.fieldType === "textarea") {
-    return (
-      <Textarea
-        placeholder={field.placeholder ?? ""}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        required={field.required}
-        className="text-base min-h-[80px]"
-      />
-    );
-  }
-  return (
-    <Input
-      type={field.fieldType === "number" ? "number" : field.fieldType === "date" ? "date" : "text"}
-      placeholder={field.placeholder ?? ""}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      required={field.required}
-      className="h-12 text-base"
-    />
-  );
+function tryClose() {
+  window.close();
+  // If window.close() doesn't work (e.g. page wasn't opened by JS), show a message
 }
 
 export default function EquipmentScanPage({ id }: { id: number }) {
   const { user, isLoading: authLoading } = useAuth();
   const queryClient = useQueryClient();
-  const [, setLocation] = useLocation();
   const [fieldValues, setFieldValues] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState("");
   const [expectedReturn, setExpectedReturn] = useState("");
   const [success, setSuccess] = useState<"checkout" | "checkin" | null>(null);
   const [error, setError] = useState("");
+  const [fields, setFields] = useState<FieldDef[]>([]);
+  const [fieldsLoading, setFieldsLoading] = useState(true);
+  const [closeFailed, setCloseFailed] = useState(false);
 
   const { data: equipment, isLoading: eqLoading } = useGetEquipment(id);
-  const { data: fields } = useListEquipmentFields(id);
-  const { data: activeCheckout, error: checkoutError } = useGetActiveCheckout(id);
+  const { data: activeCheckout } = useGetActiveCheckout(id);
 
   const checkout = useCreateCheckout();
   const checkin = useUpdateCheckout();
 
-  const isLoading = eqLoading || authLoading;
+  // Fetch fields without auth (public endpoint)
+  useEffect(() => {
+    fetch(`/api/equipment/${id}/fields/public`)
+      .then((r) => r.json())
+      .then((data) => { setFields(Array.isArray(data) ? data : []); setFieldsLoading(false); })
+      .catch(() => { setFields([]); setFieldsLoading(false); });
+  }, [id]);
+
+  const isLoading = eqLoading || authLoading || fieldsLoading;
   const isCheckedOut = equipment?.status === "checked_out" && !!activeCheckout;
   const isMyCheckout = activeCheckout?.userId === user?.id;
 
-  const checkoutFields = (fields ?? []).filter(f => f.applyTo === "checkout" || f.applyTo === "both");
-  const checkinFields = (fields ?? []).filter(f => f.applyTo === "checkin" || f.applyTo === "both");
+  const checkoutFields = fields.filter(f => f.applyTo === "checkout" || f.applyTo === "both");
+  const checkinFields = fields.filter(f => f.applyTo === "checkin" || f.applyTo === "both");
+
+  const setFieldValue = (id: number, val: string) => setFieldValues(fv => ({ ...fv, [id]: val }));
 
   const handleCheckout = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    const fv = Object.entries(fieldValues).map(([fieldId, value]) => ({ fieldId: parseInt(fieldId), value }));
+    // Validate required visible fields
+    for (const f of checkoutFields) {
+      if (!isFieldVisible(f, fieldValues)) continue;
+      if (f.required && !fieldValues[f.id]) {
+        setError(`"${f.label}" is required.`);
+        return;
+      }
+    }
+    const fv = Object.entries(fieldValues).map(([fid, value]) => ({ fieldId: parseInt(fid), value }));
     checkout.mutate(
       { data: { equipmentId: id, notes: notes || undefined, expectedReturnAt: expectedReturn || undefined, fieldValues: fv } },
       {
-        onSuccess: () => {
-          queryClient.invalidateQueries();
-          setSuccess("checkout");
-        },
+        onSuccess: () => { queryClient.invalidateQueries(); setSuccess("checkout"); },
         onError: () => setError("Checkout failed. The item may already be checked out."),
       }
     );
@@ -106,17 +89,26 @@ export default function EquipmentScanPage({ id }: { id: number }) {
     e.preventDefault();
     if (!activeCheckout?.id) return;
     setError("");
-    const fv = Object.entries(fieldValues).map(([fieldId, value]) => ({ fieldId: parseInt(fieldId), value }));
+    for (const f of checkinFields) {
+      if (!isFieldVisible(f, fieldValues)) continue;
+      if (f.required && !fieldValues[f.id]) {
+        setError(`"${f.label}" is required.`);
+        return;
+      }
+    }
+    const fv = Object.entries(fieldValues).map(([fid, value]) => ({ fieldId: parseInt(fid), value }));
     checkin.mutate(
       { checkoutId: activeCheckout.id, data: { notes: notes || undefined, fieldValues: fv } },
       {
-        onSuccess: () => {
-          queryClient.invalidateQueries();
-          setSuccess("checkin");
-        },
+        onSuccess: () => { queryClient.invalidateQueries(); setSuccess("checkin"); },
         onError: () => setError("Return failed. Please try again."),
       }
     );
+  };
+
+  const handleClose = () => {
+    tryClose();
+    setTimeout(() => setCloseFailed(true), 400);
   };
 
   if (isLoading) {
@@ -142,10 +134,7 @@ export default function EquipmentScanPage({ id }: { id: number }) {
   if (equipment.status === "retired" || equipment.status === "maintenance") {
     return (
       <div className="min-h-screen bg-background flex flex-col">
-        <div className="bg-sidebar px-5 py-4 flex items-center gap-3">
-          <ScanLine className="h-5 w-5 text-primary" />
-          <span className="font-bold text-white">EqTracker</span>
-        </div>
+        <Header user={user} />
         <div className="flex-1 flex items-center justify-center px-5">
           <div className="text-center max-w-xs">
             <div className={`inline-block text-sm font-medium px-3 py-1.5 rounded-full border mb-4 ${STATUS_COLORS[equipment.status]}`}>
@@ -162,27 +151,36 @@ export default function EquipmentScanPage({ id }: { id: number }) {
   if (success) {
     return (
       <div className="min-h-screen bg-background flex flex-col">
-        <div className="bg-sidebar px-5 py-4 flex items-center gap-3">
-          <ScanLine className="h-5 w-5 text-primary" />
-          <span className="font-bold text-white">EqTracker</span>
-        </div>
+        <Header user={user} />
         <div className="flex-1 flex items-center justify-center px-5">
-          <div className="text-center max-w-xs">
-            <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 ${success === "checkout" ? "bg-primary/10" : "bg-emerald-100"}`}>
-              <CheckSquare className={`h-8 w-8 ${success === "checkout" ? "text-primary" : "text-emerald-600"}`} />
+          <div className="text-center max-w-xs w-full">
+            <div className={`w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-5 ${success === "checkout" ? "bg-primary/10" : "bg-emerald-100"}`}>
+              <CheckSquare className={`h-10 w-10 ${success === "checkout" ? "text-primary" : "text-emerald-600"}`} />
             </div>
-            <h2 className="text-xl font-bold text-foreground">
+            <h2 className="text-2xl font-bold text-foreground">
               {success === "checkout" ? "Checked out!" : "Returned!"}
             </h2>
-            <p className="text-sm text-muted-foreground mt-2">
+            <p className="text-sm text-muted-foreground mt-2 mb-8">
               {success === "checkout"
-                ? `You've checked out ${equipment.name}. Return it when you're done.`
-                : `${equipment.name} has been returned successfully.`}
+                ? `You've checked out ${equipment.name}. Scan the QR when you return it.`
+                : `${equipment.name} has been returned. Thanks!`}
             </p>
-            {user ? (
-              <Button className="mt-6 w-full" onClick={() => setLocation("/")}>Go to dashboard</Button>
+
+            {closeFailed ? (
+              <div className="space-y-3">
+                <p className="text-xs text-muted-foreground bg-muted rounded-lg px-3 py-2.5">
+                  You can now close this tab manually.
+                </p>
+                {user && (
+                  <Button variant="outline" className="w-full" onClick={() => window.location.href = "/"}>
+                    Go to dashboard
+                  </Button>
+                )}
+              </div>
             ) : (
-              <Button className="mt-6 w-full" onClick={() => window.location.reload()}>Scan again</Button>
+              <Button className="w-full h-12 text-base" onClick={handleClose}>
+                <X className="h-4 w-4 mr-2" /> Close this page
+              </Button>
             )}
           </div>
         </div>
@@ -194,21 +192,10 @@ export default function EquipmentScanPage({ id }: { id: number }) {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      {/* Header */}
-      <div className="bg-sidebar px-5 py-4 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-3">
-          <ScanLine className="h-5 w-5 text-primary" />
-          <span className="font-bold text-white">EqTracker</span>
-        </div>
-        {user ? (
-          <span className="text-sm text-sidebar-foreground/70">{user.name}</span>
-        ) : (
-          <Link href="/login" className="text-sm text-primary font-medium">Sign in</Link>
-        )}
-      </div>
+      <Header user={user} />
 
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-md mx-auto px-5 py-6 space-y-6">
+        <div className="max-w-md mx-auto px-4 py-5 space-y-5">
           {/* Equipment card */}
           <div className="bg-card border border-card-border rounded-2xl p-5 shadow-sm">
             <div className="flex items-start gap-4">
@@ -216,11 +203,9 @@ export default function EquipmentScanPage({ id }: { id: number }) {
                 <Package className="h-6 w-6 text-primary" />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className={`text-xs font-medium px-2 py-0.5 rounded-full border ${statusCls}`}>
-                    {STATUS_LABELS[equipment.status]}
-                  </span>
-                </div>
+                <span className={`text-xs font-medium px-2 py-0.5 rounded-full border ${statusCls}`}>
+                  {STATUS_LABELS[equipment.status]}
+                </span>
                 <h1 className="text-xl font-bold text-foreground mt-1">{equipment.name}</h1>
                 {equipment.category && <p className="text-sm text-muted-foreground">{equipment.category}</p>}
                 {equipment.serialNumber && <p className="text-xs font-mono text-muted-foreground mt-0.5">SN: {equipment.serialNumber}</p>}
@@ -228,8 +213,8 @@ export default function EquipmentScanPage({ id }: { id: number }) {
             </div>
 
             {isCheckedOut && activeCheckout && (
-              <div className="mt-4 pt-4 border-t border-border bg-orange-50 rounded-xl p-3 -mx-2">
-                <p className="text-xs font-medium text-orange-700 mb-1">Currently with</p>
+              <div className="mt-4 pt-4 border-t border-border bg-orange-50 dark:bg-orange-950/20 rounded-xl p-3 -mx-1">
+                <p className="text-xs font-medium text-orange-700 mb-1">Currently checked out by</p>
                 <div className="flex items-center gap-2">
                   <User className="h-4 w-4 text-orange-600" />
                   <p className="text-sm font-medium text-orange-800">{activeCheckout.userName}</p>
@@ -237,7 +222,7 @@ export default function EquipmentScanPage({ id }: { id: number }) {
                 <div className="flex items-center gap-2 mt-1">
                   <Clock className="h-4 w-4 text-orange-600" />
                   <p className="text-xs text-orange-700">
-                    Since {formatDistanceToNow(new Date(activeCheckout.checkedOutAt), { addSuffix: true })}
+                    Since {formatDistanceToNow(new Date(activeCheckout.checkedOutAt!), { addSuffix: true })}
                   </p>
                 </div>
               </div>
@@ -247,29 +232,22 @@ export default function EquipmentScanPage({ id }: { id: number }) {
           {/* Not authenticated */}
           {!user && (
             <div className="bg-card border border-card-border rounded-2xl p-5 shadow-sm text-center space-y-4">
-              <p className="text-sm text-muted-foreground">Sign in to check out or return equipment</p>
-              <Link href={`/login`}>
+              <p className="text-sm text-muted-foreground">Sign in to check out or return this equipment</p>
+              <Link href="/login">
                 <Button className="w-full h-12 text-base">Sign in to continue</Button>
               </Link>
               <Link href="/register" className="text-sm text-primary font-medium block">Create account</Link>
             </div>
           )}
 
-          {/* Authenticated: checkout flow */}
+          {/* Checkout form */}
           {user && !isCheckedOut && equipment.status === "available" && (
-            <div className="bg-card border border-card-border rounded-2xl p-5 shadow-sm space-y-4">
+            <div className="bg-card border border-card-border rounded-2xl p-5 shadow-sm space-y-5">
               <h2 className="font-bold text-foreground text-lg">Check out</h2>
-              {error && (
-                <div className="flex items-center gap-2 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg px-3 py-2.5">
-                  <AlertCircle className="h-4 w-4 shrink-0" /> {error}
-                </div>
-              )}
+              {error && <ErrorMsg msg={error} />}
               <form onSubmit={handleCheckout} className="space-y-4">
                 {checkoutFields.map(f => (
-                  <div key={f.id} className="space-y-1.5">
-                    <Label className="text-base">{f.label}{f.required && <span className="text-destructive ml-1">*</span>}</Label>
-                    <DynamicField field={f} value={fieldValues[f.id] ?? ""} onChange={(v) => setFieldValues(fv => ({ ...fv, [f.id]: v }))} />
-                  </div>
+                  <FormField key={f.id} field={f} value={fieldValues[f.id] ?? ""} onChange={(v) => setFieldValue(f.id, v)} values={fieldValues} large />
                 ))}
                 <div className="space-y-1.5">
                   <Label className="text-base">Expected return date</Label>
@@ -286,28 +264,21 @@ export default function EquipmentScanPage({ id }: { id: number }) {
             </div>
           )}
 
-          {/* Authenticated: checkin flow (only if it's mine) */}
+          {/* Return form (only if it's my checkout) */}
           {user && isCheckedOut && isMyCheckout && (
-            <div className="bg-card border border-card-border rounded-2xl p-5 shadow-sm space-y-4">
+            <div className="bg-card border border-card-border rounded-2xl p-5 shadow-sm space-y-5">
               <h2 className="font-bold text-foreground text-lg">Return equipment</h2>
-              {error && (
-                <div className="flex items-center gap-2 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg px-3 py-2.5">
-                  <AlertCircle className="h-4 w-4 shrink-0" /> {error}
-                </div>
-              )}
+              {error && <ErrorMsg msg={error} />}
               <form onSubmit={handleCheckin} className="space-y-4">
                 {checkinFields.map(f => (
-                  <div key={f.id} className="space-y-1.5">
-                    <Label className="text-base">{f.label}{f.required && <span className="text-destructive ml-1">*</span>}</Label>
-                    <DynamicField field={f} value={fieldValues[f.id] ?? ""} onChange={(v) => setFieldValues(fv => ({ ...fv, [f.id]: v }))} />
-                  </div>
+                  <FormField key={f.id} field={f} value={fieldValues[f.id] ?? ""} onChange={(v) => setFieldValue(f.id, v)} values={fieldValues} large />
                 ))}
                 <div className="space-y-1.5">
                   <Label className="text-base">Return notes</Label>
-                  <Textarea placeholder="Any damage or issues..." value={notes} onChange={(e) => setNotes(e.target.value)} className="text-base" rows={3} />
+                  <Textarea placeholder="Any damage, issues, or notes..." value={notes} onChange={(e) => setNotes(e.target.value)} className="text-base" rows={3} />
                 </div>
                 <Button type="submit" className="w-full h-12 text-base" disabled={checkin.isPending}>
-                  {checkin.isPending ? "Returning..." : "Return equipment"}
+                  {checkin.isPending ? "Returning..." : "Confirm return"}
                 </Button>
               </form>
             </div>
@@ -323,7 +294,7 @@ export default function EquipmentScanPage({ id }: { id: number }) {
           )}
 
           {user && (
-            <div className="text-center pb-4">
+            <div className="text-center pb-6">
               <Link href={`/equipment/${id}`} className="text-sm text-primary font-medium">
                 View full equipment page →
               </Link>
@@ -331,6 +302,30 @@ export default function EquipmentScanPage({ id }: { id: number }) {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+function Header({ user }: { user: { name: string } | null }) {
+  return (
+    <div className="bg-sidebar px-5 py-4 flex items-center justify-between shrink-0">
+      <div className="flex items-center gap-3">
+        <ScanLine className="h-5 w-5 text-primary" />
+        <span className="font-bold text-white">EqTracker</span>
+      </div>
+      {user ? (
+        <span className="text-sm text-sidebar-foreground/70">{user.name}</span>
+      ) : (
+        <Link href="/login" className="text-sm text-primary font-medium">Sign in</Link>
+      )}
+    </div>
+  );
+}
+
+function ErrorMsg({ msg }: { msg: string }) {
+  return (
+    <div className="flex items-center gap-2 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg px-3 py-2.5">
+      <AlertCircle className="h-4 w-4 shrink-0" /> {msg}
     </div>
   );
 }

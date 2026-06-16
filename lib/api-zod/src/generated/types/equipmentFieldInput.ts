@@ -17,4 +17,8 @@ export interface EquipmentFieldInput {
   options?: string[];
   applyTo: EquipmentFieldInputApplyTo;
   sortOrder?: number;
+  /** Show this field only when the referenced field has the conditionalValue */
+  conditionalFieldId?: number;
+  /** The value the parent field must have to show this field */
+  conditionalValue?: string;
 }

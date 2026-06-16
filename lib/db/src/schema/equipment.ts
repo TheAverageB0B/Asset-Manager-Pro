@@ -22,12 +22,14 @@ export const equipmentFieldsTable = pgTable("equipment_fields", {
   id: serial("id").primaryKey(),
   equipmentId: integer("equipment_id").notNull().references(() => equipmentTable.id, { onDelete: "cascade" }),
   label: text("label").notNull(),
-  fieldType: text("field_type", { enum: ["text", "number", "date", "select", "checkbox", "textarea"] }).notNull().default("text"),
+  fieldType: text("field_type", { enum: ["text", "number", "date", "select", "checkbox", "textarea", "photo"] }).notNull().default("text"),
   required: boolean("required").notNull().default(false),
   sortOrder: integer("sort_order").notNull().default(0),
   placeholder: text("placeholder"),
   options: text("options").array(),
   applyTo: text("apply_to", { enum: ["checkout", "checkin", "both"] }).notNull().default("both"),
+  conditionalFieldId: integer("conditional_field_id"),
+  conditionalValue: text("conditional_value"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

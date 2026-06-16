@@ -16,4 +16,5 @@ export const EquipmentFieldInputFieldType = {
   select: 'select',
   checkbox: 'checkbox',
   textarea: 'textarea',
+  photo: 'photo',
 } as const;

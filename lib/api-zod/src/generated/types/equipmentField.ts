@@ -20,4 +20,14 @@ export interface EquipmentField {
   /** Options for select fields */
   options?: string[];
   applyTo?: EquipmentFieldApplyTo;
+  /**
+     * Show this field only when the referenced field has the conditionalValue
+     * @nullable
+     */
+  conditionalFieldId?: number | null;
+  /**
+     * The value the parent field must have to show this field
+     * @nullable
+     */
+  conditionalValue?: string | null;
 }

@@ -477,12 +477,14 @@ export const GetEquipmentResponse = zod.object({
   "id": zod.number(),
   "equipmentId": zod.number(),
   "label": zod.string(),
-  "fieldType": zod.enum(['text', 'number', 'date', 'select', 'checkbox', 'textarea']),
+  "fieldType": zod.enum(['text', 'number', 'date', 'select', 'checkbox', 'textarea', 'photo']),
   "required": zod.boolean(),
   "sortOrder": zod.number(),
   "placeholder": zod.string().nullish(),
   "options": zod.array(zod.string()).optional().describe('Options for select fields'),
-  "applyTo": zod.enum(['checkout', 'checkin', 'both']).optional()
+  "applyTo": zod.enum(['checkout', 'checkin', 'both']).optional(),
+  "conditionalFieldId": zod.number().nullish().describe('Show this field only when the referenced field has the conditionalValue'),
+  "conditionalValue": zod.string().nullish().describe('The value the parent field must have to show this field')
 })),
   "activeCheckout": zod.object({
   "id": zod.number().optional(),
@@ -604,12 +606,14 @@ export const ListEquipmentFieldsResponseItem = zod.object({
   "id": zod.number(),
   "equipmentId": zod.number(),
   "label": zod.string(),
-  "fieldType": zod.enum(['text', 'number', 'date', 'select', 'checkbox', 'textarea']),
+  "fieldType": zod.enum(['text', 'number', 'date', 'select', 'checkbox', 'textarea', 'photo']),
   "required": zod.boolean(),
   "sortOrder": zod.number(),
   "placeholder": zod.string().nullish(),
   "options": zod.array(zod.string()).optional().describe('Options for select fields'),
-  "applyTo": zod.enum(['checkout', 'checkin', 'both']).optional()
+  "applyTo": zod.enum(['checkout', 'checkin', 'both']).optional(),
+  "conditionalFieldId": zod.number().nullish().describe('Show this field only when the referenced field has the conditionalValue'),
+  "conditionalValue": zod.string().nullish().describe('The value the parent field must have to show this field')
 })
 export const ListEquipmentFieldsResponse = zod.array(ListEquipmentFieldsResponseItem)
 
@@ -626,12 +630,14 @@ export const CreateEquipmentFieldParams = zod.object({
 
 export const CreateEquipmentFieldBody = zod.object({
   "label": zod.string().min(1),
-  "fieldType": zod.enum(['text', 'number', 'date', 'select', 'checkbox', 'textarea']),
+  "fieldType": zod.enum(['text', 'number', 'date', 'select', 'checkbox', 'textarea', 'photo']),
   "required": zod.boolean(),
   "placeholder": zod.string().optional(),
   "options": zod.array(zod.string()).optional(),
   "applyTo": zod.enum(['checkout', 'checkin', 'both']),
-  "sortOrder": zod.number().optional()
+  "sortOrder": zod.number().optional(),
+  "conditionalFieldId": zod.number().optional().describe('Show this field only when the referenced field has the conditionalValue'),
+  "conditionalValue": zod.string().optional().describe('The value the parent field must have to show this field')
 })
 
 
@@ -648,24 +654,28 @@ export const UpdateEquipmentFieldParams = zod.object({
 
 export const UpdateEquipmentFieldBody = zod.object({
   "label": zod.string().min(1).optional(),
-  "fieldType": zod.enum(['text', 'number', 'date', 'select', 'checkbox', 'textarea']).optional(),
+  "fieldType": zod.enum(['text', 'number', 'date', 'select', 'checkbox', 'textarea', 'photo']).optional(),
   "required": zod.boolean().optional(),
   "placeholder": zod.string().optional(),
   "options": zod.array(zod.string()).optional(),
   "applyTo": zod.enum(['checkout', 'checkin', 'both']).optional(),
-  "sortOrder": zod.number().optional()
+  "sortOrder": zod.number().optional(),
+  "conditionalFieldId": zod.number().optional().describe('Show this field only when the referenced field has the conditionalValue'),
+  "conditionalValue": zod.string().optional().describe('The value the parent field must have to show this field')
 })
 
 export const UpdateEquipmentFieldResponse = zod.object({
   "id": zod.number(),
   "equipmentId": zod.number(),
   "label": zod.string(),
-  "fieldType": zod.enum(['text', 'number', 'date', 'select', 'checkbox', 'textarea']),
+  "fieldType": zod.enum(['text', 'number', 'date', 'select', 'checkbox', 'textarea', 'photo']),
   "required": zod.boolean(),
   "sortOrder": zod.number(),
   "placeholder": zod.string().nullish(),
   "options": zod.array(zod.string()).optional().describe('Options for select fields'),
-  "applyTo": zod.enum(['checkout', 'checkin', 'both']).optional()
+  "applyTo": zod.enum(['checkout', 'checkin', 'both']).optional(),
+  "conditionalFieldId": zod.number().nullish().describe('Show this field only when the referenced field has the conditionalValue'),
+  "conditionalValue": zod.string().nullish().describe('The value the parent field must have to show this field')
 })
 
 

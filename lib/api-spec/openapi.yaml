@@ -1315,7 +1315,7 @@ components:
           type: string
         fieldType:
           type: string
-          enum: [text, number, date, select, checkbox, textarea]
+          enum: [text, number, date, select, checkbox, textarea, photo]
         required:
           type: boolean
         sortOrder:
@@ -1330,6 +1330,12 @@ components:
         applyTo:
           type: string
           enum: [checkout, checkin, both]
+        conditionalFieldId:
+          type: ["integer", "null"]
+          description: Show this field only when the referenced field has the conditionalValue
+        conditionalValue:
+          type: ["string", "null"]
+          description: The value the parent field must have to show this field
 
     EquipmentFieldInput:
       type: object
@@ -1340,7 +1346,7 @@ components:
           minLength: 1
         fieldType:
           type: string
-          enum: [text, number, date, select, checkbox, textarea]
+          enum: [text, number, date, select, checkbox, textarea, photo]
         required:
           type: boolean
         placeholder:
@@ -1354,6 +1360,12 @@ components:
           enum: [checkout, checkin, both]
         sortOrder:
           type: integer
+        conditionalFieldId:
+          type: integer
+          description: Show this field only when the referenced field has the conditionalValue
+        conditionalValue:
+          type: string
+          description: The value the parent field must have to show this field
 
     EquipmentFieldUpdate:
       type: object
@@ -1363,7 +1375,7 @@ components:
           minLength: 1
         fieldType:
           type: string
-          enum: [text, number, date, select, checkbox, textarea]
+          enum: [text, number, date, select, checkbox, textarea, photo]
         required:
           type: boolean
         placeholder:
@@ -1377,6 +1389,12 @@ components:
           enum: [checkout, checkin, both]
         sortOrder:
           type: integer
+        conditionalFieldId:
+          type: integer
+          description: Show this field only when the referenced field has the conditionalValue
+        conditionalValue:
+          type: string
+          description: The value the parent field must have to show this field
 
     # ── Checkouts ────────────────────────────────────────────────────────────
     CheckoutFieldValue:

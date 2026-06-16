@@ -13,15 +13,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { FormField, FieldDef, isFieldVisible } from "@/components/DynamicField";
 import {
-  ChevronLeft, Package, QrCode, Download, Plus, Pencil, Trash2, MoreVertical,
-  CheckSquare, ClipboardList, Settings2, Clock, User, ArrowRight
+  ChevronLeft, QrCode, Download, Plus, Pencil, Trash2, MoreVertical,
+  CheckSquare, ClipboardList, Settings2, Clock, User,
 } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
 
@@ -32,12 +32,28 @@ const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
   retired:     { label: "Retired",     cls: "status-retired" },
 };
 
-const FIELD_TYPES = ["text", "number", "date", "select", "checkbox", "textarea"];
-const APPLY_TO = ["checkout", "checkin", "both"];
+const FIELD_TYPES = [
+  { value: "text",     label: "Text" },
+  { value: "number",   label: "Number" },
+  { value: "date",     label: "Date" },
+  { value: "select",   label: "Dropdown" },
+  { value: "checkbox", label: "Checkbox (yes/no)" },
+  { value: "textarea", label: "Long text" },
+  { value: "photo",    label: "Photo" },
+];
 
-function FieldForm({ equipmentId, existing, onSave, onClose }: {
+type FieldEditState = {
+  id: number; label: string; fieldType: string; required: boolean;
+  applyTo: string; placeholder?: string | null; options?: string[] | null;
+  conditionalFieldId?: number | null; conditionalValue?: string | null;
+} | null;
+
+function FieldForm({
+  equipmentId, existing, allFields, onSave, onClose,
+}: {
   equipmentId: number;
-  existing?: { id: number; label: string; fieldType: string; required: boolean; applyTo: string; placeholder?: string | null; options?: string[] | null };
+  existing: FieldEditState;
+  allFields: FieldDef[];
   onSave: () => void;
   onClose: () => void;
 }) {
@@ -48,71 +64,151 @@ function FieldForm({ equipmentId, existing, onSave, onClose }: {
     applyTo: existing?.applyTo ?? "both",
     placeholder: existing?.placeholder ?? "",
     options: existing?.options?.join(", ") ?? "",
+    conditionalFieldId: existing?.conditionalFieldId ? String(existing.conditionalFieldId) : "",
+    conditionalValue: existing?.conditionalValue ?? "",
   });
   const create = useCreateEquipmentField();
   const update = useUpdateEquipmentField();
 
+  // Available parent fields (exclude self, only fields that can produce a value for conditionals)
+  const parentCandidates = allFields.filter(f => !existing || f.id !== existing.id);
+  const selectedParent = parentCandidates.find(f => f.id === parseInt(form.conditionalFieldId));
+
+  const set = (k: string, v: unknown) => setForm(f => ({ ...f, [k]: v }));
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    const baseData = {
+    const base = {
       label: form.label,
       required: form.required,
       applyTo: form.applyTo,
       placeholder: form.placeholder || undefined,
       options: form.fieldType === "select" ? form.options.split(",").map(o => o.trim()).filter(Boolean) : undefined,
+      conditionalFieldId: form.conditionalFieldId ? parseInt(form.conditionalFieldId) : undefined,
+      conditionalValue: form.conditionalValue || undefined,
     };
     if (existing) {
-      update.mutate({ equipmentId, fieldId: existing.id, data: { ...baseData, fieldType: form.fieldType as EquipmentFieldUpdateFieldType, applyTo: form.applyTo as EquipmentFieldUpdateApplyTo } }, { onSuccess: () => { onSave(); onClose(); } });
+      update.mutate(
+        { equipmentId, fieldId: existing.id, data: { ...base, fieldType: form.fieldType as EquipmentFieldUpdateFieldType, applyTo: form.applyTo as EquipmentFieldUpdateApplyTo } },
+        { onSuccess: () => { onSave(); onClose(); } }
+      );
     } else {
-      create.mutate({ equipmentId, data: { ...baseData, fieldType: form.fieldType as EquipmentFieldInputFieldType, applyTo: form.applyTo as EquipmentFieldInputApplyTo } }, { onSuccess: () => { onSave(); onClose(); } });
+      create.mutate(
+        { equipmentId, data: { ...base, fieldType: form.fieldType as EquipmentFieldInputFieldType, applyTo: form.applyTo as EquipmentFieldInputApplyTo } },
+        { onSuccess: () => { onSave(); onClose(); } }
+      );
     }
   };
 
   return (
-    <form onSubmit={handleSave} className="space-y-4 pt-2">
+    <form onSubmit={handleSave} className="space-y-4 pt-1 max-h-[70vh] overflow-y-auto pr-1">
+      {/* Label */}
       <div className="space-y-1.5">
         <Label>Field label <span className="text-destructive">*</span></Label>
-        <Input placeholder="e.g. Condition, Project name" value={form.label} onChange={(e) => setForm(f => ({ ...f, label: e.target.value }))} required />
+        <Input placeholder="e.g. Condition, Project name, Photo of damage" value={form.label} onChange={(e) => set("label", e.target.value)} required />
       </div>
+
+      {/* Type + Apply to */}
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label>Field type</Label>
-          <Select value={form.fieldType} onValueChange={(v) => setForm(f => ({ ...f, fieldType: v }))}>
+          <Select value={form.fieldType} onValueChange={(v) => set("fieldType", v)}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
-              {FIELD_TYPES.map(t => <SelectItem key={t} value={t} className="capitalize">{t}</SelectItem>)}
+              {FIELD_TYPES.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>
         <div className="space-y-1.5">
-          <Label>Apply to</Label>
-          <Select value={form.applyTo} onValueChange={(v) => setForm(f => ({ ...f, applyTo: v }))}>
+          <Label>Collect during</Label>
+          <Select value={form.applyTo} onValueChange={(v) => set("applyTo", v)}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="checkout">Checkout only</SelectItem>
-              <SelectItem value="checkin">Check-in only</SelectItem>
+              <SelectItem value="checkin">Return only</SelectItem>
               <SelectItem value="both">Both</SelectItem>
             </SelectContent>
           </Select>
         </div>
       </div>
+
+      {/* Select options */}
       {form.fieldType === "select" && (
         <div className="space-y-1.5">
-          <Label>Options <span className="text-muted-foreground font-normal">(comma-separated)</span></Label>
-          <Input placeholder="Good, Fair, Poor" value={form.options} onChange={(e) => setForm(f => ({ ...f, options: e.target.value }))} />
+          <Label>Options <span className="text-muted-foreground font-normal text-xs">(comma-separated)</span></Label>
+          <Input placeholder="Good, Fair, Poor" value={form.options} onChange={(e) => set("options", e.target.value)} />
         </div>
       )}
+
+      {/* Placeholder for text types */}
       {["text", "number", "textarea"].includes(form.fieldType) && (
         <div className="space-y-1.5">
-          <Label>Placeholder</Label>
-          <Input placeholder="e.g. Enter condition..." value={form.placeholder} onChange={(e) => setForm(f => ({ ...f, placeholder: e.target.value }))} />
+          <Label>Placeholder text</Label>
+          <Input placeholder="Hint shown inside the field..." value={form.placeholder} onChange={(e) => set("placeholder", e.target.value)} />
         </div>
       )}
-      <div className="flex items-center gap-3">
-        <Switch checked={form.required} onCheckedChange={(v) => setForm(f => ({ ...f, required: v }))} id="required" />
-        <Label htmlFor="required">Required field</Label>
+
+      {/* Required toggle */}
+      <div className="flex items-center gap-3 py-1 border border-border rounded-lg px-3">
+        <Switch checked={form.required} onCheckedChange={(v) => set("required", v)} id="required-toggle" />
+        <div>
+          <Label htmlFor="required-toggle" className="cursor-pointer">Required field</Label>
+          <p className="text-xs text-muted-foreground">User must fill this in before submitting</p>
+        </div>
       </div>
-      <DialogFooter>
+
+      {/* Conditional logic */}
+      {parentCandidates.length > 0 && (
+        <div className="space-y-3 rounded-lg border border-border p-3 bg-muted/30">
+          <div className="flex items-center gap-2">
+            <p className="text-sm font-medium text-foreground">Conditional visibility</p>
+            <span className="text-xs text-muted-foreground">— show this field only when…</span>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-xs text-muted-foreground">Show when this field…</Label>
+            <Select value={form.conditionalFieldId} onValueChange={(v) => { set("conditionalFieldId", v); set("conditionalValue", ""); }}>
+              <SelectTrigger className="text-sm">
+                <SelectValue placeholder="Always show (no condition)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">Always show</SelectItem>
+                {parentCandidates.map(f => <SelectItem key={f.id} value={String(f.id)}>{f.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {form.conditionalFieldId && selectedParent && (
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">…has value</Label>
+              {selectedParent.fieldType === "checkbox" ? (
+                <Select value={form.conditionalValue} onValueChange={(v) => set("conditionalValue", v)}>
+                  <SelectTrigger className="text-sm"><SelectValue placeholder="Select..." /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="true">Checked (yes)</SelectItem>
+                    <SelectItem value="false">Unchecked (no)</SelectItem>
+                  </SelectContent>
+                </Select>
+              ) : selectedParent.fieldType === "select" && selectedParent.options?.length ? (
+                <Select value={form.conditionalValue} onValueChange={(v) => set("conditionalValue", v)}>
+                  <SelectTrigger className="text-sm"><SelectValue placeholder="Select trigger value..." /></SelectTrigger>
+                  <SelectContent>
+                    {selectedParent.options.map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  className="text-sm"
+                  placeholder="Enter the trigger value..."
+                  value={form.conditionalValue}
+                  onChange={(e) => set("conditionalValue", e.target.value)}
+                />
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      <DialogFooter className="pt-2">
         <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
         <Button type="submit" disabled={create.isPending || update.isPending}>
           {create.isPending || update.isPending ? "Saving..." : existing ? "Save changes" : "Add field"}
@@ -122,50 +218,39 @@ function FieldForm({ equipmentId, existing, onSave, onClose }: {
   );
 }
 
-function CheckoutForm({ equipmentId, fields, onSuccess, onClose }: {
-  equipmentId: number;
-  fields: Array<{ id: number; label: string; fieldType: string; required: boolean; applyTo: string; options?: string[] | null; placeholder?: string | null }>;
-  onSuccess: () => void;
-  onClose: () => void;
+function CheckoutDialog({
+  equipmentId, equipmentName, fields, onSuccess, onClose,
+}: {
+  equipmentId: number; equipmentName: string; fields: FieldDef[];
+  onSuccess: () => void; onClose: () => void;
 }) {
   const [notes, setNotes] = useState("");
   const [expectedReturn, setExpectedReturn] = useState("");
   const [fieldValues, setFieldValues] = useState<Record<number, string>>({});
+  const [error, setError] = useState("");
   const create = useCreateCheckout();
-
   const checkoutFields = fields.filter(f => f.applyTo === "checkout" || f.applyTo === "both");
+  const setFv = (id: number, v: string) => setFieldValues(fv => ({ ...fv, [id]: v }));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const fv = Object.entries(fieldValues).map(([fieldId, value]) => ({ fieldId: parseInt(fieldId), value }));
+    setError("");
+    for (const f of checkoutFields) {
+      if (!isFieldVisible(f, fieldValues)) continue;
+      if (f.required && !fieldValues[f.id]) { setError(`"${f.label}" is required.`); return; }
+    }
+    const fv = Object.entries(fieldValues).map(([fid, value]) => ({ fieldId: parseInt(fid), value }));
     create.mutate(
       { data: { equipmentId, notes: notes || undefined, expectedReturnAt: expectedReturn || undefined, fieldValues: fv } },
-      { onSuccess: () => { onSuccess(); onClose(); } }
+      { onSuccess: () => { onSuccess(); onClose(); }, onError: () => setError("Checkout failed.") }
     );
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 pt-2">
+    <form onSubmit={handleSubmit} className="space-y-4 pt-2 max-h-[65vh] overflow-y-auto pr-1">
+      {error && <p className="text-sm text-destructive bg-destructive/10 rounded px-3 py-2">{error}</p>}
       {checkoutFields.map(f => (
-        <div key={f.id} className="space-y-1.5">
-          <Label>{f.label}{f.required && <span className="text-destructive ml-1">*</span>}</Label>
-          {f.fieldType === "select" && f.options ? (
-            <Select value={fieldValues[f.id] ?? ""} onValueChange={(v) => setFieldValues(fv => ({ ...fv, [f.id]: v }))}>
-              <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
-              <SelectContent>{f.options.map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}</SelectContent>
-            </Select>
-          ) : f.fieldType === "textarea" ? (
-            <Textarea placeholder={f.placeholder ?? ""} value={fieldValues[f.id] ?? ""} onChange={(e) => setFieldValues(fv => ({ ...fv, [f.id]: e.target.value }))} required={f.required} />
-          ) : (
-            <Input
-              type={f.fieldType === "date" ? "date" : f.fieldType === "number" ? "number" : "text"}
-              placeholder={f.placeholder ?? ""}
-              value={fieldValues[f.id] ?? ""}
-              onChange={(e) => setFieldValues(fv => ({ ...fv, [f.id]: e.target.value }))}
-              required={f.required}
-            />
-          )}
-        </div>
+        <FormField key={f.id} field={f} value={fieldValues[f.id] ?? ""} onChange={(v) => setFv(f.id, v)} values={fieldValues} />
       ))}
       <div className="space-y-1.5">
         <Label>Expected return date</Label>
@@ -188,25 +273,29 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
   const [fieldDialogOpen, setFieldDialogOpen] = useState(false);
-  const [editField, setEditField] = useState<{ id: number; label: string; fieldType: string; required: boolean; applyTo: string; placeholder?: string | null; options?: string[] | null } | null>(null);
+  const [editField, setEditField] = useState<FieldEditState>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [checkinId, setCheckinId] = useState<number | null>(null);
   const [checkinNotes, setCheckinNotes] = useState("");
-  const [checkinFields, setCheckinFields] = useState<Record<number, string>>({});
+  const [checkinFieldValues, setCheckinFieldValues] = useState<Record<number, string>>({});
+  const [checkinError, setCheckinError] = useState("");
 
   const { data: equipment, isLoading } = useGetEquipment(id);
   const { data: qr } = useGetEquipmentQr(id, { query: { enabled: !!equipment } as any });
-  const { data: fields } = useListEquipmentFields(id);
+  const { data: rawFields } = useListEquipmentFields(id);
   const { data: checkouts } = useListCheckouts({ equipmentId: id });
   const deleteEquipment = useDeleteEquipment();
   const updateEquipment = useUpdateEquipment();
   const deleteField = useDeleteEquipmentField();
   const checkin = useUpdateCheckout();
 
+  const fields: FieldDef[] = (rawFields ?? []).map(f => ({ ...f, applyTo: f.applyTo ?? "both" }));
   const isManager = user?.orgRole === "org_admin" || user?.orgRole === "team_manager";
   const s = STATUS_LABELS[equipment?.status ?? "available"];
   const activeCheckout = equipment?.activeCheckout;
-  const checkinFieldList = (fields ?? []).filter(f => f.applyTo === "checkin" || f.applyTo === "both");
+  const checkinFields = fields.filter(f => f.applyTo === "checkin" || f.applyTo === "both");
+
+  const setCheckinFv = (fieldId: number, v: string) => setCheckinFieldValues(fv => ({ ...fv, [fieldId]: v }));
 
   const handleDelete = async () => {
     if (!confirm("Delete this equipment? This cannot be undone.")) return;
@@ -221,10 +310,15 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
 
   const handleCheckin = () => {
     if (!checkinId) return;
-    const fv = Object.entries(checkinFields).map(([fieldId, value]) => ({ fieldId: parseInt(fieldId), value }));
+    setCheckinError("");
+    for (const f of checkinFields) {
+      if (!isFieldVisible(f, checkinFieldValues)) continue;
+      if (f.required && !checkinFieldValues[f.id]) { setCheckinError(`"${f.label}" is required.`); return; }
+    }
+    const fv = Object.entries(checkinFieldValues).map(([fid, value]) => ({ fieldId: parseInt(fid), value }));
     checkin.mutate(
       { checkoutId: checkinId, data: { notes: checkinNotes || undefined, fieldValues: fv } },
-      { onSuccess: () => { queryClient.invalidateQueries(); setCheckinId(null); setCheckinNotes(""); setCheckinFields({}); } }
+      { onSuccess: () => { queryClient.invalidateQueries(); setCheckinId(null); setCheckinNotes(""); setCheckinFieldValues({}); setCheckinError(""); } }
     );
   };
 
@@ -272,9 +366,9 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
               <Button variant="outline" size="icon"><MoreVertical className="h-4 w-4" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {["available", "maintenance", "retired"].filter(s => s !== equipment.status).map(s => (
-                <DropdownMenuItem key={s} onClick={() => handleStatusChange(s)} className="capitalize">
-                  Set to {s}
+              {["available", "maintenance", "retired"].filter(st => st !== equipment.status).map(st => (
+                <DropdownMenuItem key={st} onClick={() => handleStatusChange(st)} className="capitalize">
+                  Set to {st}
                 </DropdownMenuItem>
               ))}
               <DropdownMenuItem className="text-destructive" onClick={handleDelete}>
@@ -285,12 +379,12 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
         )}
       </div>
 
-      {/* Main grid */}
       <div className="grid lg:grid-cols-3 gap-6">
-        {/* Left: Info + QR */}
+        {/* Left column */}
         <div className="space-y-4">
+          {/* Details card */}
           <div className="bg-card border border-card-border rounded-xl p-5 shadow-sm space-y-3">
-            <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">Details</h2>
+            <h2 className="font-semibold text-xs text-muted-foreground uppercase tracking-wide">Details</h2>
             {equipment.serialNumber && (
               <div>
                 <p className="text-xs text-muted-foreground">Serial number</p>
@@ -311,7 +405,7 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
 
           {/* QR Code */}
           <div className="bg-card border border-card-border rounded-xl p-5 shadow-sm space-y-3">
-            <h2 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide flex items-center gap-2">
+            <h2 className="font-semibold text-xs text-muted-foreground uppercase tracking-wide flex items-center gap-2">
               <QrCode className="h-4 w-4" /> QR Code
             </h2>
             {qr?.svg ? (
@@ -323,12 +417,10 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
                 />
                 <div className="flex gap-2">
                   <Button size="sm" variant="outline" className="flex-1" onClick={downloadQr}>
-                    <Download className="h-3.5 w-3.5 mr-1.5" /> Download SVG
+                    <Download className="h-3.5 w-3.5 mr-1.5" /> Download
                   </Button>
                   <Button size="sm" variant="outline" className="flex-1" asChild>
-                    <a href={qr.url} target="_blank" rel="noopener noreferrer">
-                      Open scan page
-                    </a>
+                    <a href={qr.url} target="_blank" rel="noopener noreferrer">Open scan page</a>
                   </Button>
                 </div>
               </>
@@ -341,15 +433,17 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
           <div className="bg-card border border-card-border rounded-xl p-5 shadow-sm">
             {activeCheckout ? (
               <div className="space-y-3">
-                <p className="text-sm font-medium text-foreground">Currently checked out</p>
-                <p className="text-xs text-muted-foreground">Checked out {activeCheckout.checkedOutAt ? formatDistanceToNow(new Date(activeCheckout.checkedOutAt), { addSuffix: true }) : ""}</p>
-                <Button className="w-full" onClick={() => { setCheckinId(activeCheckout.id ?? null); setCheckinFields({}); }}>
+                <p className="text-sm font-medium">Currently checked out</p>
+                <p className="text-xs text-muted-foreground">
+                  {activeCheckout.checkedOutAt ? formatDistanceToNow(new Date(activeCheckout.checkedOutAt), { addSuffix: true }) : ""}
+                </p>
+                <Button className="w-full" onClick={() => { setCheckinId(activeCheckout.id ?? null); setCheckinFieldValues({}); setCheckinError(""); }}>
                   Check in / Return
                 </Button>
               </div>
             ) : (
               <div className="space-y-3">
-                <p className="text-sm font-medium text-foreground">Available for checkout</p>
+                <p className="text-sm font-medium">Available for checkout</p>
                 <Button className="w-full" onClick={() => setCheckoutOpen(true)} disabled={equipment.status !== "available"}>
                   <CheckSquare className="h-4 w-4 mr-1.5" /> Check out
                 </Button>
@@ -370,13 +464,12 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
               </TabsTrigger>
             </TabsList>
 
-            {/* Fields Tab */}
             <TabsContent value="fields">
               <div className="bg-card border border-card-border rounded-xl overflow-hidden shadow-sm">
                 <div className="px-5 py-4 border-b border-border flex items-center justify-between">
                   <div>
-                    <p className="font-semibold text-foreground text-sm">Checkout fields</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">Fields collected during check-in/out</p>
+                    <p className="font-semibold text-sm">Checkout fields</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">Collected during check-in/out</p>
                   </div>
                   {isManager && (
                     <Button size="sm" onClick={() => { setEditField(null); setFieldDialogOpen(true); }}>
@@ -384,7 +477,7 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
                     </Button>
                   )}
                 </div>
-                {!fields || fields.length === 0 ? (
+                {fields.length === 0 ? (
                   <div className="px-5 py-10 text-center">
                     <Settings2 className="h-8 w-8 text-muted-foreground/30 mx-auto mb-2" />
                     <p className="text-sm text-muted-foreground">No custom fields yet</p>
@@ -401,15 +494,22 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
                       <div key={f.id} className="flex items-center gap-3 px-5 py-3.5">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <p className="text-sm font-medium text-foreground">{f.label}</p>
-                            {f.required && (
-                              <span className="text-xs bg-red-50 text-red-600 border border-red-200 rounded px-1.5 py-0.5">Required</span>
-                            )}
+                            <p className="text-sm font-medium">{f.label}</p>
+                            {f.required && <span className="text-xs bg-red-50 text-red-600 border border-red-200 rounded px-1.5 py-0.5">Required</span>}
                             <span className="text-xs bg-muted text-muted-foreground rounded px-1.5 py-0.5 capitalize">{f.fieldType}</span>
                             {f.applyTo && <span className="text-xs text-muted-foreground">→ {f.applyTo}</span>}
+                            {f.conditionalFieldId && (
+                              <span className="text-xs bg-blue-50 text-blue-600 border border-blue-200 rounded px-1.5 py-0.5">
+                                conditional
+                              </span>
+                            )}
                           </div>
-                          {f.placeholder && <p className="text-xs text-muted-foreground mt-0.5">Placeholder: {f.placeholder}</p>}
                           {f.options && f.options.length > 0 && <p className="text-xs text-muted-foreground mt-0.5">Options: {f.options.join(", ")}</p>}
+                          {f.conditionalFieldId && (
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                              Shows when "{fields.find(x => x.id === f.conditionalFieldId)?.label}" = "{f.conditionalValue}"
+                            </p>
+                          )}
                         </div>
                         {isManager && (
                           <div className="flex items-center gap-1 shrink-0">
@@ -430,11 +530,10 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
               </div>
             </TabsContent>
 
-            {/* History Tab */}
             <TabsContent value="history">
               <div className="bg-card border border-card-border rounded-xl overflow-hidden shadow-sm">
                 <div className="px-5 py-4 border-b border-border">
-                  <p className="font-semibold text-foreground text-sm">Checkout history</p>
+                  <p className="font-semibold text-sm">Checkout history</p>
                 </div>
                 {!checkouts || checkouts.length === 0 ? (
                   <div className="px-5 py-10 text-center">
@@ -444,11 +543,11 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
                 ) : (
                   <div className="divide-y divide-border">
                     {checkouts.map((c) => (
-                      <div key={c.id} className="px-5 py-3.5 flex items-center gap-3">
-                        <div className={`w-2 h-2 rounded-full mt-1 shrink-0 ${c.status === "active" ? "bg-primary" : "bg-emerald-500"}`} />
+                      <div key={c.id} className="px-5 py-3.5 flex items-start gap-3">
+                        <div className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${c.status === "active" ? "bg-primary" : "bg-emerald-500"}`} />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <p className="text-sm font-medium text-foreground flex items-center gap-1.5">
+                            <p className="text-sm font-medium flex items-center gap-1.5">
                               <User className="h-3.5 w-3.5 text-muted-foreground" />
                               {c.userName}
                             </p>
@@ -471,15 +570,16 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
         </div>
       </div>
 
-      {/* Field Dialog */}
+      {/* Add/Edit Field Dialog */}
       <Dialog open={fieldDialogOpen} onOpenChange={(o) => { if (!o) { setFieldDialogOpen(false); setEditField(null); } }}>
-        <DialogContent>
+        <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{editField ? "Edit field" : "Add custom field"}</DialogTitle>
           </DialogHeader>
           <FieldForm
             equipmentId={id}
-            existing={editField ?? undefined}
+            existing={editField}
+            allFields={fields}
             onSave={() => queryClient.invalidateQueries()}
             onClose={() => { setFieldDialogOpen(false); setEditField(null); }}
           />
@@ -488,11 +588,12 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
 
       {/* Checkout Dialog */}
       <Dialog open={checkoutOpen} onOpenChange={setCheckoutOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>Check out — {equipment.name}</DialogTitle></DialogHeader>
-          <CheckoutForm
+          <CheckoutDialog
             equipmentId={id}
-            fields={(fields ?? []).map(f => ({ ...f, applyTo: f.applyTo ?? "both" }))}
+            equipmentName={equipment.name}
+            fields={fields}
             onSuccess={() => queryClient.invalidateQueries()}
             onClose={() => setCheckoutOpen(false)}
           />
@@ -500,22 +601,13 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
       </Dialog>
 
       {/* Check-in Dialog */}
-      <Dialog open={!!checkinId} onOpenChange={(o) => { if (!o) setCheckinId(null); }}>
-        <DialogContent>
+      <Dialog open={!!checkinId} onOpenChange={(o) => { if (!o) { setCheckinId(null); setCheckinError(""); } }}>
+        <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>Return — {equipment.name}</DialogTitle></DialogHeader>
-          <div className="space-y-4 pt-2">
-            {checkinFieldList.map(f => (
-              <div key={f.id} className="space-y-1.5">
-                <Label>{f.label}{f.required && <span className="text-destructive ml-1">*</span>}</Label>
-                {f.fieldType === "select" && f.options ? (
-                  <Select value={checkinFields[f.id] ?? ""} onValueChange={(v) => setCheckinFields(fv => ({ ...fv, [f.id]: v }))}>
-                    <SelectTrigger><SelectValue placeholder="Select..." /></SelectTrigger>
-                    <SelectContent>{f.options.map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}</SelectContent>
-                  </Select>
-                ) : (
-                  <Input type={f.fieldType === "number" ? "number" : "text"} placeholder={f.placeholder ?? ""} value={checkinFields[f.id] ?? ""} onChange={(e) => setCheckinFields(fv => ({ ...fv, [f.id]: e.target.value }))} required={f.required} />
-                )}
-              </div>
+          <div className="space-y-4 pt-2 max-h-[60vh] overflow-y-auto pr-1">
+            {checkinError && <p className="text-sm text-destructive bg-destructive/10 rounded px-3 py-2">{checkinError}</p>}
+            {checkinFields.map(f => (
+              <FormField key={f.id} field={f} value={checkinFieldValues[f.id] ?? ""} onChange={(v) => setCheckinFv(f.id, v)} values={checkinFieldValues} />
             ))}
             <div className="space-y-1.5">
               <Label>Return notes</Label>
@@ -523,7 +615,7 @@ export default function EquipmentDetailPage({ id }: { id: number }) {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCheckinId(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => { setCheckinId(null); setCheckinError(""); }}>Cancel</Button>
             <Button onClick={handleCheckin} disabled={checkin.isPending}>
               {checkin.isPending ? "Returning..." : "Confirm return"}
             </Button>

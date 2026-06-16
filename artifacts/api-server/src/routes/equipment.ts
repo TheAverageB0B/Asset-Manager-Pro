@@ -184,13 +184,20 @@ router.get("/equipment/:equipmentId/active-checkout", async (req, res) => {
 // Equipment Fields
 router.get("/equipment/:equipmentId/fields", requireAuth, async (req, res) => {
   const equipmentId = parseInt(String(req.params.equipmentId));
-  const fields = await db.select().from(equipmentFieldsTable).where(eq(equipmentFieldsTable.equipmentId, equipmentId));
-  res.json(fields.map(f => ({ id: f.id, equipmentId: f.equipmentId, label: f.label, fieldType: f.fieldType, required: f.required, sortOrder: f.sortOrder, placeholder: f.placeholder, options: f.options, applyTo: f.applyTo })));
+  const fields = await db.select().from(equipmentFieldsTable).where(eq(equipmentFieldsTable.equipmentId, equipmentId)).orderBy(equipmentFieldsTable.sortOrder);
+  res.json(fields.map(f => ({ id: f.id, equipmentId: f.equipmentId, label: f.label, fieldType: f.fieldType, required: f.required, sortOrder: f.sortOrder, placeholder: f.placeholder, options: f.options, applyTo: f.applyTo, conditionalFieldId: f.conditionalFieldId, conditionalValue: f.conditionalValue })));
+});
+
+// Also expose fields without auth for the scan page
+router.get("/equipment/:equipmentId/fields/public", async (req, res) => {
+  const equipmentId = parseInt(String(req.params.equipmentId));
+  const fields = await db.select().from(equipmentFieldsTable).where(eq(equipmentFieldsTable.equipmentId, equipmentId)).orderBy(equipmentFieldsTable.sortOrder);
+  res.json(fields.map(f => ({ id: f.id, equipmentId: f.equipmentId, label: f.label, fieldType: f.fieldType, required: f.required, sortOrder: f.sortOrder, placeholder: f.placeholder, options: f.options, applyTo: f.applyTo, conditionalFieldId: f.conditionalFieldId, conditionalValue: f.conditionalValue })));
 });
 
 router.post("/equipment/:equipmentId/fields", requireAuth, requireRole("org_admin", "team_manager"), async (req, res) => {
   const equipmentId = parseInt(String(req.params.equipmentId));
-  const { label, fieldType, required, placeholder, options, applyTo, sortOrder } = req.body;
+  const { label, fieldType, required, placeholder, options, applyTo, sortOrder, conditionalFieldId, conditionalValue } = req.body;
   if (!label || !fieldType || !applyTo) { res.status(400).json({ error: "label, fieldType, and applyTo are required" }); return; }
   const rows = await db.insert(equipmentFieldsTable).values({
     equipmentId,
@@ -201,14 +208,16 @@ router.post("/equipment/:equipmentId/fields", requireAuth, requireRole("org_admi
     options: options || null,
     applyTo,
     sortOrder: sortOrder ?? 0,
+    conditionalFieldId: conditionalFieldId || null,
+    conditionalValue: conditionalValue || null,
   }).returning();
   const f = rows[0];
-  res.status(201).json({ id: f.id, equipmentId: f.equipmentId, label: f.label, fieldType: f.fieldType, required: f.required, sortOrder: f.sortOrder, placeholder: f.placeholder, options: f.options, applyTo: f.applyTo });
+  res.status(201).json({ id: f.id, equipmentId: f.equipmentId, label: f.label, fieldType: f.fieldType, required: f.required, sortOrder: f.sortOrder, placeholder: f.placeholder, options: f.options, applyTo: f.applyTo, conditionalFieldId: f.conditionalFieldId, conditionalValue: f.conditionalValue });
 });
 
 router.patch("/equipment/:equipmentId/fields/:fieldId", requireAuth, requireRole("org_admin", "team_manager"), async (req, res) => {
   const fieldId = parseInt(String(req.params.fieldId));
-  const { label, fieldType, required, placeholder, options, applyTo, sortOrder } = req.body;
+  const { label, fieldType, required, placeholder, options, applyTo, sortOrder, conditionalFieldId, conditionalValue } = req.body;
   const updates: Record<string, unknown> = {};
   if (label !== undefined) updates.label = label;
   if (fieldType !== undefined) updates.fieldType = fieldType;
@@ -217,10 +226,12 @@ router.patch("/equipment/:equipmentId/fields/:fieldId", requireAuth, requireRole
   if (options !== undefined) updates.options = options;
   if (applyTo !== undefined) updates.applyTo = applyTo;
   if (sortOrder !== undefined) updates.sortOrder = sortOrder;
+  if (conditionalFieldId !== undefined) updates.conditionalFieldId = conditionalFieldId || null;
+  if (conditionalValue !== undefined) updates.conditionalValue = conditionalValue || null;
   const updated = await db.update(equipmentFieldsTable).set(updates).where(eq(equipmentFieldsTable.id, fieldId)).returning();
   if (!updated[0]) { res.status(404).json({ error: "Field not found" }); return; }
   const f = updated[0];
-  res.json({ id: f.id, equipmentId: f.equipmentId, label: f.label, fieldType: f.fieldType, required: f.required, sortOrder: f.sortOrder, placeholder: f.placeholder, options: f.options, applyTo: f.applyTo });
+  res.json({ id: f.id, equipmentId: f.equipmentId, label: f.label, fieldType: f.fieldType, required: f.required, sortOrder: f.sortOrder, placeholder: f.placeholder, options: f.options, applyTo: f.applyTo, conditionalFieldId: f.conditionalFieldId, conditionalValue: f.conditionalValue });
 });
 
 router.delete("/equipment/:equipmentId/fields/:fieldId", requireAuth, requireRole("org_admin", "team_manager"), async (req, res) => {

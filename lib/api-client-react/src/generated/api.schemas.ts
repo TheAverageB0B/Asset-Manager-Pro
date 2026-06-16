@@ -292,6 +292,7 @@ export const EquipmentFieldFieldType = {
   select: 'select',
   checkbox: 'checkbox',
   textarea: 'textarea',
+  photo: 'photo',
 } as const;
 
 export type EquipmentFieldApplyTo = typeof EquipmentFieldApplyTo[keyof typeof EquipmentFieldApplyTo];
@@ -315,6 +316,16 @@ export interface EquipmentField {
   /** Options for select fields */
   options?: string[];
   applyTo?: EquipmentFieldApplyTo;
+  /**
+     * Show this field only when the referenced field has the conditionalValue
+     * @nullable
+     */
+  conditionalFieldId?: number | null;
+  /**
+     * The value the parent field must have to show this field
+     * @nullable
+     */
+  conditionalValue?: string | null;
 }
 
 export interface EquipmentDetail {
@@ -386,6 +397,7 @@ export const EquipmentFieldInputFieldType = {
   select: 'select',
   checkbox: 'checkbox',
   textarea: 'textarea',
+  photo: 'photo',
 } as const;
 
 export type EquipmentFieldInputApplyTo = typeof EquipmentFieldInputApplyTo[keyof typeof EquipmentFieldInputApplyTo];
@@ -406,6 +418,10 @@ export interface EquipmentFieldInput {
   options?: string[];
   applyTo: EquipmentFieldInputApplyTo;
   sortOrder?: number;
+  /** Show this field only when the referenced field has the conditionalValue */
+  conditionalFieldId?: number;
+  /** The value the parent field must have to show this field */
+  conditionalValue?: string;
 }
 
 export type EquipmentFieldUpdateFieldType = typeof EquipmentFieldUpdateFieldType[keyof typeof EquipmentFieldUpdateFieldType];
@@ -418,6 +434,7 @@ export const EquipmentFieldUpdateFieldType = {
   select: 'select',
   checkbox: 'checkbox',
   textarea: 'textarea',
+  photo: 'photo',
 } as const;
 
 export type EquipmentFieldUpdateApplyTo = typeof EquipmentFieldUpdateApplyTo[keyof typeof EquipmentFieldUpdateApplyTo];
@@ -438,6 +455,10 @@ export interface EquipmentFieldUpdate {
   options?: string[];
   applyTo?: EquipmentFieldUpdateApplyTo;
   sortOrder?: number;
+  /** Show this field only when the referenced field has the conditionalValue */
+  conditionalFieldId?: number;
+  /** The value the parent field must have to show this field */
+  conditionalValue?: string;
 }
 
 export interface CheckoutFieldValue {
