@@ -76,6 +76,36 @@ router.post("/equipment", requireAuth, requireRole("org_admin", "team_manager"),
   res.status(201).json({ ...item, teamName: null, customFieldCount: 0, activeCheckout: null });
 });
 
+// Public endpoint for QR scan page — returns basic equipment info without requiring auth
+router.get("/equipment/:equipmentId/scan-info", async (req, res) => {
+  const equipmentId = parseInt(String(req.params.equipmentId));
+  const rows = await db.select({ equipment: equipmentTable, teamName: teamsTable.name })
+    .from(equipmentTable)
+    .leftJoin(teamsTable, eq(teamsTable.id, equipmentTable.teamId))
+    .where(eq(equipmentTable.id, equipmentId))
+    .limit(1);
+  if (!rows[0]) { res.status(404).json({ error: "Equipment not found" }); return; }
+  const { equipment: eq_ } = rows[0];
+
+  const activeCheckoutRows = await db.select().from(checkoutsTable)
+    .where(and(eq(checkoutsTable.equipmentId, equipmentId), eq(checkoutsTable.status, "active"))).limit(1);
+  const ac = activeCheckoutRows[0];
+
+  res.json({
+    id: eq_.id,
+    name: eq_.name,
+    description: eq_.description,
+    serialNumber: eq_.serialNumber,
+    category: eq_.category,
+    status: eq_.status,
+    activeCheckout: ac ? {
+      id: ac.id,
+      userId: ac.userId,
+      checkedOutAt: ac.checkedOutAt,
+    } : null,
+  });
+});
+
 router.get("/equipment/:equipmentId", requireAuth, async (req, res) => {
   const equipmentId = parseInt(String(req.params.equipmentId));
   const rows = await db.select({ equipment: equipmentTable, teamName: teamsTable.name })

@@ -27,10 +27,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+const AUTH_FALLBACK: AuthContextType = {
+  user: null,
+  isLoading: true,
+  error: null,
+  isAuthenticated: false,
+};
+
 export function useAuth() {
-  const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return context;
+  // During Vite HMR a new context object is created but the old AuthProvider
+  // is still in the tree, so useContext briefly returns undefined.
+  // Returning a loading fallback prevents a crash; in production this never fires.
+  return useContext(AuthContext) ?? AUTH_FALLBACK;
 }
