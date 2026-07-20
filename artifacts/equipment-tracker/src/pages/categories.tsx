@@ -44,8 +44,7 @@ function CategoryForm({
   const [form, setForm] = useState<EditState>(existing);
   const set = (k: keyof EditState, v: string) => setForm(f => ({ ...f, [k]: v }));
 
-  // Don't allow a category to be its own parent, or a child to become parent of its parent
-  const parentOptions = allCategories.filter(c => c.id !== existing.id);
+  const parentOptions = allCategories.filter(c => c.id !== existing.id && !c.parentId);
 
   return (
     <div className="space-y-4 pt-1">
@@ -56,11 +55,11 @@ function CategoryForm({
 
       <div className="space-y-1.5">
         <Label>Parent category <span className="text-muted-foreground font-normal text-xs">— leave empty for top-level</span></Label>
-        <Select value={form.parentId} onValueChange={v => set("parentId", v)}>
+        <Select value={form.parentId || "none"} onValueChange={v => set("parentId", v === "none" ? "" : v)}>
           <SelectTrigger><SelectValue placeholder="None (top-level)" /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="">None (top-level)</SelectItem>
-            {parentOptions.filter(c => !c.parentId).map(c => (
+            <SelectItem value="none">None (top-level)</SelectItem>
+            {parentOptions.map(c => (
               <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
             ))}
           </SelectContent>
@@ -69,10 +68,10 @@ function CategoryForm({
 
       <div className="space-y-1.5">
         <Label>Assign to team <span className="text-muted-foreground font-normal text-xs">— optional</span></Label>
-        <Select value={form.teamId} onValueChange={v => set("teamId", v)}>
+        <Select value={form.teamId || "none"} onValueChange={v => set("teamId", v === "none" ? "" : v)}>
           <SelectTrigger><SelectValue placeholder="All teams" /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="">All teams</SelectItem>
+            <SelectItem value="none">All teams</SelectItem>
             {teams.map(t => <SelectItem key={t.id} value={String(t.id)}>{t.name}</SelectItem>)}
           </SelectContent>
         </Select>
@@ -109,14 +108,91 @@ function CategoryForm({
   );
 }
 
+type CategoryRowProps = {
+  cat: Category;
+  level: number;
+  allCategories: Category[];
+  isManager: boolean;
+  onEdit: (c: Category) => void;
+  onDelete: (c: Category) => void;
+  onAddSub: (parentId: number) => void;
+};
+
+function CategoryRow({ cat, level, allCategories, isManager, onEdit, onDelete, onAddSub }: CategoryRowProps) {
+  const children = allCategories.filter(c => c.parentId === cat.id);
+  return (
+    <>
+      <div className={`flex items-center gap-3 px-5 py-3 hover:bg-muted/40 transition-colors group ${level > 0 ? "pl-10" : ""}`}>
+        {level > 0 && <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/50 shrink-0 -ml-1" />}
+        <div
+          className="w-3 h-3 rounded-full shrink-0"
+          style={{ background: cat.color ?? "hsl(var(--muted-foreground))", opacity: cat.color ? 1 : 0.4 }}
+        />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-sm font-medium text-foreground">{cat.name}</span>
+            {cat.teamName && (
+              <span className="text-xs bg-blue-50 text-blue-700 border border-blue-200 rounded px-1.5 py-0.5">
+                {cat.teamName}
+              </span>
+            )}
+            {level === 0 && children.length > 0 && (
+              <span className="text-xs text-muted-foreground">{children.length} sub-{children.length === 1 ? "category" : "categories"}</span>
+            )}
+          </div>
+          <div className="flex items-center gap-1 mt-0.5">
+            <Package className="h-3 w-3 text-muted-foreground/60" />
+            <span className="text-xs text-muted-foreground">{cat.equipmentCount ?? 0} item{cat.equipmentCount !== 1 ? "s" : ""}</span>
+          </div>
+        </div>
+        {isManager && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity">
+                <MoreVertical className="h-3.5 w-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => onEdit(cat)}>
+                <Pencil className="h-3.5 w-3.5 mr-2" /> Edit
+              </DropdownMenuItem>
+              {level === 0 && (
+                <DropdownMenuItem onClick={() => onAddSub(cat.id)}>
+                  <Plus className="h-3.5 w-3.5 mr-2" /> Add sub-category
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem className="text-destructive" onClick={() => onDelete(cat)}>
+                <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+      {children.map(child => (
+        <CategoryRow
+          key={child.id}
+          cat={child}
+          level={level + 1}
+          allCategories={allCategories}
+          isManager={isManager}
+          onEdit={onEdit}
+          onDelete={onDelete}
+          onAddSub={onAddSub}
+        />
+      ))}
+    </>
+  );
+}
+
 export default function CategoriesPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editState, setEditState] = useState<EditState>(DEFAULT_FORM);
+  const [isSaving, setIsSaving] = useState(false);
 
   const { data: categories = [], isLoading } = useListCategories();
-  const { data: teams = [] } = useListTeams();
+  const { data: teamsData = [] } = useListTeams();
   const create = useCreateCategory();
   const update = useUpdateCategory();
   const del = useDeleteCategory();
@@ -124,8 +200,8 @@ export default function CategoriesPage() {
   const isAdmin = user?.orgRole === "org_admin";
   const isManager = isAdmin || user?.orgRole === "team_manager";
 
+  const teams = (teamsData as any[]).map(t => ({ id: t.id as number, name: t.name as string }));
   const topLevel = categories.filter(c => !c.parentId);
-  const getChildren = (id: number) => categories.filter(c => c.parentId === id);
 
   const openCreate = (parentId?: number) => {
     setEditState({ ...DEFAULT_FORM, parentId: parentId ? String(parentId) : "" });
@@ -133,7 +209,13 @@ export default function CategoriesPage() {
   };
 
   const openEdit = (c: Category) => {
-    setEditState({ id: c.id, name: c.name, parentId: c.parentId ? String(c.parentId) : "", teamId: c.teamId ? String(c.teamId) : "", color: c.color ?? "" });
+    setEditState({
+      id: c.id,
+      name: c.name,
+      parentId: c.parentId ? String(c.parentId) : "",
+      teamId: c.teamId ? String(c.teamId) : "",
+      color: c.color ?? "",
+    });
     setDialogOpen(true);
   };
 
@@ -144,79 +226,33 @@ export default function CategoriesPage() {
       teamId: form.teamId ? parseInt(form.teamId) : undefined,
       color: form.color || undefined,
     };
+    setIsSaving(true);
     if (form.id) {
-      update.mutate({ categoryId: form.id, data: { ...payload, parentId: payload.parentId ?? null, teamId: payload.teamId ?? null, color: payload.color ?? null } }, {
-        onSuccess: () => { queryClient.invalidateQueries(); setDialogOpen(false); },
-      });
+      update.mutate(
+        { categoryId: form.id, data: { ...payload, parentId: payload.parentId ?? null, teamId: payload.teamId ?? null, color: payload.color ?? null } },
+        {
+          onSuccess: () => { queryClient.invalidateQueries(); setDialogOpen(false); setIsSaving(false); },
+          onError: () => setIsSaving(false),
+        }
+      );
     } else {
-      create.mutate({ data: payload }, {
-        onSuccess: () => { queryClient.invalidateQueries(); setDialogOpen(false); },
-      });
+      create.mutate(
+        { data: payload },
+        {
+          onSuccess: () => { queryClient.invalidateQueries(); setDialogOpen(false); setIsSaving(false); },
+          onError: () => setIsSaving(false),
+        }
+      );
     }
   };
 
   const handleDelete = (c: Category) => {
-    const children = getChildren(c.id);
+    const children = categories.filter(ch => ch.parentId === c.id);
     const msg = children.length > 0
       ? `Delete "${c.name}" and its ${children.length} sub-categor${children.length === 1 ? "y" : "ies"}? Equipment in these categories will be uncategorized.`
       : `Delete "${c.name}"? Equipment in this category will be uncategorized.`;
     if (!confirm(msg)) return;
     del.mutate({ categoryId: c.id }, { onSuccess: () => queryClient.invalidateQueries() });
-  };
-
-  const CategoryRow = ({ cat, level = 0 }: { cat: Category; level?: number }) => {
-    const children = getChildren(cat.id);
-    return (
-      <>
-        <div className={`flex items-center gap-3 px-5 py-3 hover:bg-muted/40 transition-colors group ${level > 0 ? "pl-10" : ""}`}>
-          {level > 0 && <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/50 shrink-0 -ml-1" />}
-          <div
-            className="w-3 h-3 rounded-full shrink-0"
-            style={{ background: cat.color ?? "hsl(var(--muted-foreground))", opacity: cat.color ? 1 : 0.4 }}
-          />
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-medium text-foreground">{cat.name}</span>
-              {cat.teamName && (
-                <span className="text-xs bg-blue-50 text-blue-700 border border-blue-200 rounded px-1.5 py-0.5">
-                  {cat.teamName}
-                </span>
-              )}
-              {level === 0 && children.length > 0 && (
-                <span className="text-xs text-muted-foreground">{children.length} sub-{children.length === 1 ? "category" : "categories"}</span>
-              )}
-            </div>
-            <div className="flex items-center gap-1 mt-0.5">
-              <Package className="h-3 w-3 text-muted-foreground/60" />
-              <span className="text-xs text-muted-foreground">{cat.equipmentCount ?? 0} item{cat.equipmentCount !== 1 ? "s" : ""}</span>
-            </div>
-          </div>
-          {isManager && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <MoreVertical className="h-3.5 w-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => openEdit(cat)}>
-                  <Pencil className="h-3.5 w-3.5 mr-2" /> Edit
-                </DropdownMenuItem>
-                {level === 0 && (
-                  <DropdownMenuItem onClick={() => openCreate(cat.id)}>
-                    <Plus className="h-3.5 w-3.5 mr-2" /> Add sub-category
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem className="text-destructive" onClick={() => handleDelete(cat)}>
-                  <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </div>
-        {children.map(child => <CategoryRow key={child.id} cat={child} level={level + 1} />)}
-      </>
-    );
   };
 
   return (
@@ -257,7 +293,18 @@ export default function CategoriesPage() {
           </div>
         ) : (
           <div className="divide-y divide-border">
-            {topLevel.map(cat => <CategoryRow key={cat.id} cat={cat} />)}
+            {topLevel.map(cat => (
+              <CategoryRow
+                key={cat.id}
+                cat={cat}
+                level={0}
+                allCategories={categories}
+                isManager={isManager}
+                onEdit={openEdit}
+                onDelete={handleDelete}
+                onAddSub={openCreate}
+              />
+            ))}
           </div>
         )}
       </div>
@@ -277,7 +324,7 @@ export default function CategoriesPage() {
           <CategoryForm
             existing={editState}
             allCategories={categories}
-            teams={(teams as any[]).map(t => ({ id: t.id, name: t.name }))}
+            teams={teams}
             onSave={handleSave}
             onClose={() => setDialogOpen(false)}
           />
